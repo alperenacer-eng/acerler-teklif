@@ -1124,7 +1124,7 @@ setTimeout(() => { if (!window.GIRIS_HAZIR) $('gYukMsg').textContent = 'Bağlana
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
   sendEmailVerification, sendPasswordResetEmail, signOut, updatePassword } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, getDocs, query, orderBy, limit, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, getDocs, query, orderBy, limit, serverTimestamp, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const CFG = {
   apiKey: 'AIzaSyB7i6-TUgteVmbjDjpbN5rhnB88fm-yxRo',
@@ -1158,6 +1158,25 @@ const HATA = {
 const hata = e => HATA[e && e.code] || ('Beklenmeyen hata: ' + ((e && (e.code || e.message)) || e));
 
 let rol = null, acildi = false, bekleyen = '', benAd = '';
+try { if (sessionStorage.getItem('acerler-atildi')){ bekleyen = 'Erişimin yönetici tarafından kapatıldı.'; sessionStorage.removeItem('acerler-atildi'); } } catch(e){}
+
+/* Personelin kaydı anlık dinlenir: yönetici erişimi kapattığı (ya da kaydı sildiği) an fiyat listesi
+   telefondan silinir, oturum kapanır, sayfa giriş ekranına döner. Telefon çevrimdışıysa internete bağlandığı an olur. */
+let erisimDinle = null, atiliyor = false;
+async function disariAt(){
+  if (atiliyor) return; atiliyor = true;
+  T.fiyatSil();
+  try { sessionStorage.setItem('acerler-atildi', '1'); } catch(e){}
+  try { if (typeof izleId !== 'undefined' && izleId !== null) navigator.geolocation.clearWatch(izleId); } catch(e){}
+  try { await signOut(auth); } catch(e){}
+  location.hash = '#yeni'; location.reload();
+}
+function erisimIzle(uid){
+  if (erisimDinle) return;
+  erisimDinle = onSnapshot(doc(db, 'personel', uid),
+    s => { if (!s.exists() || s.data().aktif !== true) disariAt(); },
+    e => { if (e.code === 'permission-denied') disariAt(); });
+}
 function ekran(d, msg){                       // yukleniyor | giris | dogrula | acik
   document.body.classList.toggle('kilit', d !== 'acik');
   $('giris').hidden = d === 'acik';
@@ -1180,11 +1199,12 @@ async function kontrol(u){
     } else {
       let p;
       try { p = await getDoc(doc(db, 'personel', u.uid)); }
-      catch(e){ if (e.code === 'unavailable' && T.yerelFiyatVar()){ rol = 'personel'; return ac(null, ''); } throw e; }
+      catch(e){ if (e.code === 'unavailable' && T.yerelFiyatVar()){ rol = 'personel'; erisimIzle(u.uid); return ac(null, ''); } throw e; }
       if (!p.exists() || p.data().aktif !== true){
         T.fiyatSil(); bekleyen = 'Erişimin kapalı. Yöneticiyle görüş.'; await signOut(auth); return;
       }
       rol = 'personel'; kisi = p.data().ad || ''; benAd = kisi;
+      erisimIzle(u.uid);
     }
     let liste = null;
     try {
