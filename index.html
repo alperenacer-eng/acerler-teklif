@@ -74,7 +74,7 @@ button,.btn{font:600 16px/1 inherit;font-family:inherit;min-height:44px;padding:
 .tt .gt{background:var(--navy);color:#fff;border-radius:10px;padding:10px 12px;font-size:17px;font-weight:800}
 .tt .gt:nth-last-child(1){color:#fff;background:var(--or)}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--navy);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:6px max(6px,env(safe-area-inset-left,0px)) max(6px,env(safe-area-inset-bottom,0px));z-index:5}
-nav a{color:#c7c9e8;text-decoration:none;text-align:center;font-size:13px;font-weight:600;padding:10px 4px;border-radius:10px;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+nav a{color:#c7c9e8;text-decoration:none;text-align:center;font-size:12px;font-weight:600;padding:10px 4px;border-radius:10px;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 nav a svg{width:22px;height:22px}
 nav a.on{color:#fff;background:#2d2b78}
 nav a.on svg{color:var(--or)}
@@ -103,6 +103,19 @@ body:not(.yonetici) .yonetOnly,body:not(.personel) .persOnly{display:none!import
 .gk>div,.gk>form{display:grid;gap:12px}
 .gk p{margin:0}
 .lnk{background:none;border:0;color:var(--navy);text-decoration:underline;min-height:36px;font-size:14px}
+.fotolar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fotolar img,.fotolar button.f{width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--line);padding:0;background:#fff}
+.fotolar .ft{position:relative}
+.fotolar .ft b{position:absolute;top:-6px;right:-6px;background:var(--red);color:#fff;border-radius:50%;width:24px;height:24px;display:grid;place-items:center;font-size:14px;cursor:pointer}
+.kamera{background:var(--navy);border-color:var(--navy);color:#fff;width:100%;min-height:52px}
+.konum{font-size:13px;font-weight:600}
+.konum a{color:var(--navy)}
+.seg2{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:12px}
+.seg2 button{border:0;border-radius:0}
+.seg2 button[aria-pressed=true]{background:var(--navy);color:#fff}
+ol.adim{margin:6px 0 0;padding-left:20px;font-size:14px;color:var(--ink)}
+ol.adim li{margin:4px 0}
+#fotoBak img{width:100%;height:auto;display:block}
 @media(max-width:420px){.g{grid-template-columns:minmax(0,1fr)}h2{font-size:24px}.ur{grid-template-columns:auto minmax(0,1fr) 96px}.ur.ad{grid-template-columns:minmax(0,1fr) 84px 84px}}
 @media(prefers-reduced-motion:no-preference){button{transition:filter .15s}button:active{filter:brightness(.92)}}
 </style>
@@ -225,6 +238,7 @@ body:not(.yonetici) .yonetOnly,body:not(.personel) .persOnly{display:none!import
     <div style="height:10px"></div>
     <div class="row"><button id="hSifreBtn">Şifremi değiştir</button><button id="hCik" class="del">Çıkış yap</button></div>
     <p class="msg" id="hMsg"></p>
+    <p class="note persOnly">Bilgilendirme: Teklif oluşturduğunda ve saha bildirimi gönderdiğinde, o anki konumun ve saat yöneticiye kaydedilir.</p>
   </div>
   <div class="card">
     <div class="g">
@@ -256,6 +270,48 @@ body:not(.yonetici) .yonetOnly,body:not(.personel) .persOnly{display:none!import
   </div>
 </section>
 
+<section class="v" id="v-saha">
+  <h2>Saha</h2>
+  <div class="persOnly">
+    <div class="card">
+      <h3>Saha bildirimi gönder</h3>
+      <div class="g">
+        <label class="w">Müşteri / şantiye<input id="sMusteri" list="musteriList" autocomplete="off" placeholder="Firma / müşteri adı"></label>
+        <label class="w">Not<textarea id="sNot" style="min-height:80px" placeholder="Örn. 2. kat duvar ölçüsü alındı"></textarea></label>
+      </div>
+      <div style="height:10px"></div>
+      <label class="btn kamera" for="sFotoInput">📷 Fotoğraf çek (en fazla 3)</label>
+      <input id="sFotoInput" type="file" accept="image/*" capture="environment" hidden>
+      <div class="fotolar" id="sFotolar"></div>
+      <div style="height:12px"></div>
+      <button id="sGonder" class="pri" style="width:100%">Gönder</button>
+      <p class="msg" id="sMsg"></p>
+      <p class="note">Gönderirken bulunduğun konum ve saat de yöneticiye kaydedilir. Telefon konum izni sorarsa "İzin ver"e bas.</p>
+    </div>
+    <div class="card">
+      <h3>Canlı konum paylaşımı (Google Haritalar)</h3>
+      <p class="note" style="margin-top:0">Yöneticin konumunu gün içinde haritada görebilsin diye bir kez yapman yeterli:</p>
+      <ol class="adim">
+        <li>Google Haritalar uygulamasını aç.</li>
+        <li>Sağ üstteki profil resmine dokun → <b>Konum paylaşımı</b>.</li>
+        <li><b>Konumu paylaş</b> → süreyi <b>Siz bunu kapatana kadar</b> seç.</li>
+        <li>Kişi olarak <b id="sYoneticiEposta">alperenacer@acerler.com</b> adresini seç ya da yaz → <b>Paylaş</b>.</li>
+      </ol>
+      <a class="btn" style="width:100%;margin-top:10px" href="https://maps.google.com/" target="_blank" rel="noopener">Google Haritalar'ı aç</a>
+    </div>
+  </div>
+  <div class="yonetOnly">
+    <div class="seg2" role="group" aria-label="Kayıt türü">
+      <button id="sTurSaha" type="button" aria-pressed="true">Saha bildirimleri</button>
+      <button id="sTurTeklif" type="button" aria-pressed="false">Teklif konumları</button>
+    </div>
+    <label>Personel<select id="sKisi"><option value="">Hepsi</option></select></label>
+    <div style="height:12px"></div>
+    <div class="list" id="sList"></div>
+    <p class="note">Son 100 kayıt gösterilir. Gereksiz kayıtları silmek yer açar (ücretsiz pakette 1 GB).</p>
+  </div>
+</section>
+
 <section class="v" id="v-personel">
   <h2>Personel</h2>
   <div class="card">
@@ -279,6 +335,7 @@ body:not(.yonetici) .yonetOnly,body:not(.personel) .persOnly{display:none!import
   <a href="#teklifler" data-v="teklifler"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Teklifler</a>
   <a href="#urunler" data-v="urunler"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="8" height="5"/><rect x="13" y="7" width="8" height="5"/><rect x="8" y="13" width="8" height="5"/></svg>Ürünler</a>
   <a href="#ayarlar" data-v="ayarlar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21V10l8-6 8 6v11z"/><path d="M10 21v-6h4v6"/></svg>Firma</a>
+  <a href="#saha" data-v="saha"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Saha</a>
   <a href="#personel" data-v="personel" class="yonetOnly"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.7 2.5 3 5.2"/></svg>Personel</a>
 </nav>
 
@@ -296,6 +353,11 @@ body:not(.yonetici) .yonetOnly,body:not(.personel) .persOnly{display:none!import
     <p class="note">"Gönder" telefonun paylaşım menüsünü açar; oradan WhatsApp'ı ve kişiyi seç.</p>
     <img id="onImg" alt="Teklif görseli">
   </div>
+</dialog>
+
+<dialog id="fotoBak">
+  <div class="dh"><b id="fotoBaslik">Fotoğraf</b><button id="fotoKapat">Kapat</button></div>
+  <img id="fotoImg" alt="Saha fotoğrafı">
 </dialog>
 
 <dialog id="sor">
@@ -386,7 +448,7 @@ const farkAciklama = h => 'son tırda boş kalan ' + sayi.format(Math.round(h.bo
 const tonYaz = kg => new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 }).format(kg / 1000) + ' ton';
 
 /* ---------- görünüm ---------- */
-const VIEWS = ['yeni','teklifler','urunler','ayarlar','personel'];
+const VIEWS = ['yeni','teklifler','urunler','ayarlar','saha','personel'];
 function goster(){
   const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'yeni';
   document.querySelectorAll('section.v').forEach(s => s.classList.toggle('on', s.id === 'v-'+v));
@@ -395,6 +457,7 @@ function goster(){
   if (v === 'urunler') cizUrunler();
   if (v === 'ayarlar') doldurAyar();
   if (v === 'personel') window.personelCiz?.();
+  if (v === 'saha') window.sahaCiz?.();
 }
 addEventListener('hashchange', goster);
 function sor(metin){
@@ -581,6 +644,9 @@ $('olustur').onclick = async () => {
   taslak.dokunuldu = false;
   musteriListe(); taslakSakla();
   $('yeniBaslik').textContent = 'Teklif ' + kayit.no;
+  window.teklifKonumKaydet?.({ no: kayit.no, kime: kayit.kime || '', ilgili: kayit.ilgili || '', sevk: kayit.sevk || '',
+    tur: kayit.adetli ? 'Adetli' : kayit.nakliyeli ? 'Nakliyeli' : 'Fabrika teslim', kalem: (kayit.kalemler || []).length,
+    genel: kayit.adetli ? adetHesap(kayit).genel : null, guncelleme: !!eski });
   await onizle(kayit);
 };
 async function yeniIste(){
@@ -1059,7 +1125,7 @@ setTimeout(() => { if (!window.GIRIS_HAZIR) $('gYukMsg').textContent = 'Bağlana
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, initializeAuth, inMemoryPersistence, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
   sendEmailVerification, sendPasswordResetEmail, signOut, updatePassword } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, getDocs, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, getDocs, query, orderBy, limit, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const CFG = {
   apiKey: 'AIzaSyB7i6-TUgteVmbjDjpbN5rhnB88fm-yxRo',
@@ -1092,7 +1158,7 @@ const HATA = {
 };
 const hata = e => HATA[e && e.code] || ('Beklenmeyen hata: ' + ((e && (e.code || e.message)) || e));
 
-let rol = null, acildi = false, bekleyen = '';
+let rol = null, acildi = false, bekleyen = '', benAd = '';
 function ekran(d, msg){                       // yukleniyor | giris | dogrula | acik
   document.body.classList.toggle('kilit', d !== 'acik');
   $('giris').hidden = d === 'acik';
@@ -1119,7 +1185,7 @@ async function kontrol(u){
       if (!p.exists() || p.data().aktif !== true){
         T.fiyatSil(); bekleyen = 'Erişimin kapalı. Yöneticiyle görüş.'; await signOut(auth); return;
       }
-      rol = 'personel'; kisi = p.data().ad || '';
+      rol = 'personel'; kisi = p.data().ad || ''; benAd = kisi;
     }
     let liste = null;
     try {
@@ -1145,6 +1211,135 @@ function ac(liste, kisi){
   if (location.hash === '#personel' && rol !== 'yonetici') location.hash = '#yeni';
 }
 onAuthStateChanged(auth, kontrol);
+
+/* ---------- konum ---------- */
+// Konum yalnız sayfa açıkken ve izin verilince alınır. Alınamazsa nedeni kayda yazılır (izin yok / zaman aşımı).
+function konumAl(){
+  return new Promise(ok => {
+    if (!('geolocation' in navigator)) return ok({ konum: null, hata: 'telefon konum desteklemiyor' });
+    let bitti = false;
+    const son = v => { if (!bitti){ bitti = true; ok(v); } };
+    setTimeout(() => son({ konum: null, hata: 'zaman aşımı' }), 20000);
+    navigator.geolocation.getCurrentPosition(
+      p => son({ konum: { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), dogruluk: Math.round(p.coords.accuracy || 0) }, hata: '' }),
+      e => son({ konum: null, hata: e.code === 1 ? 'konum izni verilmedi' : e.code === 3 ? 'zaman aşımı' : 'konum bulunamadı' }),
+      { enableHighAccuracy: true, timeout: 18000, maximumAge: 60000 });
+  });
+}
+const kimlik = () => ({ uid: auth.currentUser.uid, ad: benAd || (rol === 'yonetici' ? 'Yönetici' : ''), kullanici: String(auth.currentUser.email || '').split('@')[0] });
+
+window.teklifKonumKaydet = async ozet => {
+  if (rol !== 'personel' || !auth.currentUser) return;
+  try {
+    const k = await konumAl();
+    await addDoc(collection(db, 'teklifKayit'), { ...ozet, ...kimlik(), konum: k.konum, konumHata: k.hata, zaman: serverTimestamp(), cihazZaman: new Date().toISOString() });
+  } catch(e){ console.warn('teklif konumu kaydedilemedi', e); }
+};
+
+/* ---------- saha bildirimi: fotoğraf ---------- */
+let sFotolar = [];
+function fotoKucult(dosya){
+  return new Promise((ok, no) => {
+    const url = URL.createObjectURL(dosya), im = new Image();
+    im.onload = () => {
+      URL.revokeObjectURL(url);
+      const ciz = (max, q) => {
+        const o = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
+        const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * o); c.height = Math.round(im.naturalHeight * o);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', q);
+      };
+      // Firestore belgesi en fazla 1 MB: her fotoğraf ~280 KB'ı geçmesin
+      let d = ciz(1280, 0.72);
+      if (d.length > 280000) d = ciz(1024, 0.6);
+      if (d.length > 280000) d = ciz(800, 0.55);
+      ok(d);
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); no(new Error('Fotoğraf okunamadı')); };
+    im.src = url;
+  });
+}
+function sFotoCiz(){
+  $('sFotolar').innerHTML = sFotolar.map((f, i) => `<span class="ft"><img src="${f}" alt="Fotoğraf ${i + 1}"><b data-i="${i}" role="button" aria-label="Fotoğrafı kaldır">×</b></span>`).join('');
+  $('sFotoInput').disabled = sFotolar.length >= 3;
+}
+$('sFotoInput').addEventListener('change', async () => {
+  const f = $('sFotoInput').files[0]; $('sFotoInput').value = '';
+  if (!f) return;
+  if (sFotolar.length >= 3){ $('sMsg').textContent = 'En fazla 3 fotoğraf.'; return; }
+  $('sMsg').textContent = 'Fotoğraf hazırlanıyor…';
+  try { sFotolar.push(await fotoKucult(f)); $('sMsg').textContent = ''; } catch(e){ $('sMsg').textContent = e.message; }
+  sFotoCiz();
+});
+$('sFotolar').addEventListener('click', e => { const b = e.target.closest('b[data-i]'); if (!b) return; sFotolar.splice(+b.dataset.i, 1); sFotoCiz(); });
+$('sGonder').onclick = async () => {
+  const musteri = $('sMusteri').value.trim(), not = $('sNot').value.trim();
+  if (!musteri){ $('sMsg').textContent = 'Müşteri / şantiye adını yaz.'; return; }
+  if (!sFotolar.length && !not){ $('sMsg').textContent = 'Fotoğraf çek ya da not yaz.'; return; }
+  $('sGonder').disabled = true; $('sMsg').textContent = 'Konum alınıyor…';
+  try {
+    const k = await konumAl();
+    $('sMsg').textContent = 'Gönderiliyor…';
+    await addDoc(collection(db, 'saha'), { ...kimlik(), musteri, not, foto: sFotolar.slice(0, 3), konum: k.konum, konumHata: k.hata, zaman: serverTimestamp(), cihazZaman: new Date().toISOString() });
+    sFotolar = []; sFotoCiz(); $('sMusteri').value = ''; $('sNot').value = '';
+    $('sMsg').textContent = 'Gönderildi.' + (k.konum ? '' : ' (Konum eklenemedi: ' + k.hata + ')');
+  } catch(e){ $('sMsg').textContent = 'Gönderilemedi: ' + hata(e); }
+  $('sGonder').disabled = false;
+};
+
+/* ---------- saha kayıtları (yönetici) ---------- */
+let sTur = 'saha', sKayit = [];
+const zamanYaz = z => { const d = z && z.toDate ? z.toDate() : null; return d ? d.toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'gönderiliyor'; };
+const konumYaz = r => r.konum
+  ? `<a href="https://www.google.com/maps?q=${r.konum.lat},${r.konum.lng}" target="_blank" rel="noopener">📍 Haritada aç</a> <span class="note">(±${esc(r.konum.dogruluk)} m)</span>`
+  : `<span style="color:var(--red)">Konum yok: ${esc(r.konumHata || 'bilinmiyor')}</span>`;
+const n2 = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function sListeCiz(){
+  const kisi = $('sKisi').value, l = sKayit.filter(r => !kisi || r.uid === kisi);
+  $('sList').innerHTML = l.length ? l.map(r => sTur === 'saha' ? `
+    <div class="it"><div class="h"><b>${esc(r.musteri)}</b><span>${esc(zamanYaz(r.zaman))}</span></div>
+      <div class="m">${esc(r.ad || r.kullanici)}${r.not ? ' · ' + esc(r.not) : ''}</div>
+      <div class="konum">${konumYaz(r)}</div>
+      ${(r.foto || []).length ? `<div class="fotolar">${r.foto.map((f, i) => `<button class="f" data-id="${esc(r.id)}" data-i="${i}" aria-label="Fotoğrafı büyüt"><img src="${f}" alt=""></button>`).join('')}</div>` : ''}
+      <div class="row"><button class="del" data-sil="${esc(r.id)}">Sil</button></div></div>` : `
+    <div class="it"><div class="h"><b>${esc(r.kime)}</b><span>${esc(zamanYaz(r.zaman))}</span></div>
+      <div class="m">${esc(r.ad || r.kullanici)} · Teklif ${esc(r.no)}${r.guncelleme ? ' (düzeltme)' : ''} · ${esc(r.tur)} · ${esc(r.kalem)} ürün${r.genel != null ? ' · ' + esc(n2.format(r.genel)) + ' ₺' : ''}${r.sevk ? ' · ' + esc(r.sevk) : ''}</div>
+      <div class="konum">${konumYaz(r)}</div>
+      <div class="row"><button class="del" data-sil="${esc(r.id)}">Sil</button></div></div>`).join('')
+    : '<div class="empty">Kayıt yok.</div>';
+}
+window.sahaCiz = async () => {
+  if (rol !== 'yonetici') return;
+  $('sTurSaha').setAttribute('aria-pressed', sTur === 'saha'); $('sTurTeklif').setAttribute('aria-pressed', sTur !== 'saha');
+  $('sList').innerHTML = '<div class="empty">Yükleniyor…</div>';
+  try {
+    const q = await getDocs(query(collection(db, sTur === 'saha' ? 'saha' : 'teklifKayit'), orderBy('zaman', 'desc'), limit(100)));
+    sKayit = q.docs.map(d => ({ id: d.id, ...d.data() }));
+    const kisiler = new Map(); sKayit.forEach(r => kisiler.set(r.uid, r.ad || r.kullanici));
+    const sec = $('sKisi').value;
+    $('sKisi').innerHTML = '<option value="">Hepsi</option>' + [...kisiler].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'tr')).map(([u, a]) => `<option value="${esc(u)}">${esc(a)}</option>`).join('');
+    $('sKisi').value = kisiler.has(sec) ? sec : '';
+    sListeCiz();
+  } catch(e){ $('sList').innerHTML = '<div class="empty">' + esc(hata(e)) + '</div>'; }
+};
+$('sTurSaha').onclick = () => { sTur = 'saha'; window.sahaCiz(); };
+$('sTurTeklif').onclick = () => { sTur = 'teklif'; window.sahaCiz(); };
+$('sKisi').addEventListener('change', sListeCiz);
+$('sList').addEventListener('click', async e => {
+  const f = e.target.closest('button.f');
+  if (f){
+    const r = sKayit.find(x => x.id === f.dataset.id); if (!r) return;
+    $('fotoImg').src = r.foto[+f.dataset.i]; $('fotoBaslik').textContent = r.musteri + ' · ' + zamanYaz(r.zaman);
+    $('fotoBak').showModal(); return;
+  }
+  const b = e.target.closest('button[data-sil]'); if (!b) return;
+  if (!confirm('Bu kayıt silinsin mi? Geri alınamaz.')) return;
+  b.disabled = true;
+  try { await deleteDoc(doc(db, sTur === 'saha' ? 'saha' : 'teklifKayit', b.dataset.sil)); sKayit = sKayit.filter(x => x.id !== b.dataset.sil); sListeCiz(); }
+  catch(er){ b.disabled = false; alert(hata(er)); }
+});
+$('fotoKapat').onclick = () => $('fotoBak').close();
+
 
 /* ---------- giriş ekranı ---------- */
 $('gForm').addEventListener('submit', async () => {
