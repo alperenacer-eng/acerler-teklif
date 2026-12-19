@@ -41,8 +41,8 @@ button,.btn{font:600 16px/1 inherit;font-family:inherit;min-height:44px;padding:
 .del{color:var(--red)}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 .row>*{flex:1 1 140px}
-.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:12px}
-.seg button{border:0;border-radius:0;min-height:48px}
+.seg{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:12px}
+.seg button{border:0;border-radius:0;min-height:48px;padding:4px 3px;font-size:13px;line-height:1.2}
 .seg button[aria-pressed=true]{background:var(--navy);color:#fff}
 .ur{display:grid;grid-template-columns:auto minmax(0,1fr) 108px;gap:6px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .ur:last-child{border-bottom:0}
@@ -172,6 +172,7 @@ ol.adim li{margin:4px 0}
       <button id="turNak" type="button" aria-pressed="true">Nakliyeli</button>
       <button id="turFab" type="button" aria-pressed="false">Fabrika teslim</button>
       <button id="turAdet" type="button" aria-pressed="false">Adetli</button>
+      <button id="turSip" type="button" aria-pressed="false">Sipariş adetli</button>
     </div>
     <div class="g">
       <label>Teklif no<input id="tNo" readonly></label>
@@ -184,10 +185,10 @@ ol.adim li{margin:4px 0}
       <label>Nakliye<select id="tNakTip"><option value="kg">Kg başı fiyat</option><option value="tir">Tır başı fiyat</option><option value="yok">Yok (fabrika teslim)</option></select></label>
       <label id="nakFiyatKutu"><span id="nakFiyatAd">Tır başı nakliye (₺, KDV dahil)</span><input id="tNakFiyat" inputmode="decimal"></label>
       <label>Bir tır kaç kg alır<input id="tTirKg" inputmode="numeric"></label>
-      <label class="chk"><input type="checkbox" id="tYuvarla" checked>Tam pakete yuvarla</label>
+      <label class="chk" id="yuvarlaKutu"><input type="checkbox" id="tYuvarla" checked>Tam pakete yuvarla</label>
       <label class="chk w" id="farkKutu"><input type="checkbox" id="tFark" checked>Son tırda boş kalan tonajı "nakliye farkı" olarak ekle</label>
     </div>
-    <p class="note" id="adetNot" hidden>Ürünlerdeki turuncu "Adet" kutusuna müşterinin istediği adedi yaz. Adet girilmeyen ürün teklife girmez.</p>
+    <p class="note" id="adetNot" hidden>Ürünlerdeki turuncu "Adet" kutusuna müşterinin istediği adedi yaz. Adet girilmeyen ürün teklife girmez.<span id="sipNot"> <b>Sipariş adetli:</b> pakete yuvarlanmaz, hesap tam yazdığın adetle yapılır.</span></p>
   </div>
   <div class="card">
     <div class="row" style="align-items:center;margin-bottom:4px"><h3 style="margin:0;flex:2 1 160px">Ürünler <span id="secSay" class="note"></span></h3><button id="hepsi" style="flex:1 1 90px;min-height:40px">Tümü</button><button id="hicbiri" style="flex:1 1 90px;min-height:40px">Hiçbiri</button></div>
@@ -428,7 +429,7 @@ const TL3 = n => n3.format(n || 0) + ' ₺';
 // Birim fiyatlar kuruşa yuvarlanır, tutar = adet × yuvarlanmış birim fiyat (müşteri hesap makinesiyle aynı sonucu bulsun).
 function adetSatir(k, t){
   const kat = 1 + num(t.kdv) / 100, pk = num(k.paket), ist = num(k.adet), E = num(k.fiyat);
-  const yuv = t.yuvarla !== false && pk > 0;
+  const yuv = t.tur !== 'siparis' && t.yuvarla !== false && pk > 0;
   const paket = pk > 0 ? (yuv ? Math.ceil(ist / pk) : ist / pk) : 0;
   const adet = yuv ? paket * pk : ist;
   return { ad: k.ad, olcu: k.olcu, agirlik: num(k.agirlik), istenen: ist, paket, adet, kg: adet * num(k.agirlik), E, F: r2(E * kat), haric: adet * E };
@@ -510,12 +511,16 @@ function nakNotUyar(tur, tip){
   else if (!tirli && v === NAKNOT_TIR) $('tNakNot').value = fn;
 }
 const turBul = x => x.tur || (x.adetli ? 'adet' : x.nakliyeli !== false ? 'nak' : 'fab');
+// Sipariş adetli = adetli teklifin aynısı; tek fark pakete yuvarlama yok, yazılan adet esas alınır.
+const turAd = t => t.tur === 'siparis' ? 'Sipariş adetli' : t.adetli ? 'Adetli' : t.nakliyeli ? 'Nakliyeli' : 'Fabrika teslim';
 function turAyarla(tur){
   if (tur === true) tur = 'nak'; else if (tur === false) tur = 'fab';
-  const ad = tur === 'adet', tip = $('tNakTip').value;
-  taslak.tur = tur; taslak.adetli = ad; nakNotUyar(tur, tip);
+  const sip = tur === 'siparis', ad = tur === 'adet' || sip, tip = $('tNakTip').value;
+  if (sip) taslak.yuvarla = false; else if (taslak.tur === 'siparis') taslak.yuvarla = true;
+  taslak.tur = tur; taslak.adetli = ad; nakNotUyar(ad ? 'adet' : tur, tip);
   taslak.nakliyeli = tur === 'nak' || (ad && tip !== 'yok');
-  $('turNak').setAttribute('aria-pressed', tur === 'nak'); $('turFab').setAttribute('aria-pressed', tur === 'fab'); $('turAdet').setAttribute('aria-pressed', ad);
+  $('turNak').setAttribute('aria-pressed', tur === 'nak'); $('turFab').setAttribute('aria-pressed', tur === 'fab'); $('turAdet').setAttribute('aria-pressed', tur === 'adet'); $('turSip').setAttribute('aria-pressed', sip);
+  $('yuvarlaKutu').hidden = sip; $('sipNot').hidden = !sip;
   $('tonKutu').hidden = $('tonNot').hidden = tur !== 'nak';
   $('nakNotKutu').hidden = !taslak.nakliyeli;
   $('adetKutu').hidden = $('adetNot').hidden = $('adetOzetKart').hidden = !ad;
@@ -543,8 +548,8 @@ function formdanTeklif(){
   return {
     id: taslak.id, no: taslak.no || $('tNo').value, tarih: $('tTarih').value || bugun(),
     kime: $('mKime').value.trim(), ilgili: $('mIlgili').value.trim(), tel: $('mTel').value.trim(), sevk: $('mSevk').value.trim(),
-    nakliyeli: taslak.nakliyeli, adetli: ad, ton: ad ? 0 : num($('tTon').value), kdv: num($('tKdv').value),
-    ...(ad ? { nakTip: $('tNakTip').value, nakFiyat: $('tNakTip').value === 'yok' ? 0 : num($('tNakFiyat').value), tirKg: num($('tTirKg').value) || 27500, yuvarla: taslak.yuvarla !== false, fark: taslak.fark !== false } : {}),
+    tur: taslak.tur, nakliyeli: taslak.nakliyeli, adetli: ad, ton: ad ? 0 : num($('tTon').value), kdv: num($('tKdv').value),
+    ...(ad ? { nakTip: $('tNakTip').value, nakFiyat: $('tNakTip').value === 'yok' ? 0 : num($('tNakFiyat').value), tirKg: num($('tTirKg').value) || 27500, yuvarla: taslak.tur !== 'siparis' && taslak.yuvarla !== false, fark: taslak.fark !== false } : {}),
     kalemler, odeme: $('tOdeme').value, nakNot: taslak.nakliyeli ? $('tNakNot').value.trim() : ''
   };
 }
@@ -625,8 +630,9 @@ $('hicbiri').onclick = () => { siraliUrunler().forEach(u => secim(u).on = false)
 $('turNak').onclick = () => { taslak.dokunuldu = true; turAyarla('nak'); };
 $('turFab').onclick = () => { taslak.dokunuldu = true; turAyarla('fab'); };
 $('turAdet').onclick = () => { taslak.dokunuldu = true; turAyarla('adet'); };
+$('turSip').onclick = () => { taslak.dokunuldu = true; turAyarla('siparis'); };
 ['tTon','tKdv','tNakFiyat','tTirKg'].forEach(i => $(i).addEventListener('input', () => { taslak.dokunuldu = true; ozetYenile(); taslakSakla(); }));
-$('tNakTip').addEventListener('change', () => { taslak.dokunuldu = true; nakFiyatVarsayilan(); turAyarla('adet'); });
+$('tNakTip').addEventListener('change', () => { taslak.dokunuldu = true; nakFiyatVarsayilan(); turAyarla(taslak.tur === 'siparis' ? 'siparis' : 'adet'); });
 $('tFark').addEventListener('change', () => { taslak.dokunuldu = true; taslak.fark = $('tFark').checked; ozetYenile(); taslakSakla(); });
 $('tYuvarla').addEventListener('change', () => { taslak.dokunuldu = true; taslak.yuvarla = $('tYuvarla').checked; ozetYenile(); taslakSakla(); });
 ['mKime','mIlgili','mTel','mSevk','tTarih','tOdeme','tNakNot'].forEach(i => $(i).addEventListener('input', () => { taslak.dokunuldu = true; taslakSakla(); }));
@@ -657,7 +663,7 @@ $('olustur').onclick = async () => {
   musteriListe(); taslakSakla();
   $('yeniBaslik').textContent = 'Teklif ' + kayit.no;
   window.teklifKonumKaydet?.({ no: kayit.no, kime: kayit.kime || '', ilgili: kayit.ilgili || '', sevk: kayit.sevk || '',
-    tur: kayit.adetli ? 'Adetli' : kayit.nakliyeli ? 'Nakliyeli' : 'Fabrika teslim', kalem: (kayit.kalemler || []).length,
+    tur: turAd(kayit), kalem: (kayit.kalemler || []).length,
     genel: kayit.adetli ? adetHesap(kayit).genel : null, guncelleme: !!eski });
   await onizle(kayit);
 };
@@ -677,7 +683,7 @@ function cizTeklifler(){
   const l = S.teklifler.slice().sort((a,b) => String(b.guncel||'').localeCompare(String(a.guncel||'')))
     .filter(t => !q || [t.kime, t.sevk, t.no].some(x => String(x||'').toLocaleLowerCase('tr').includes(q)));
   $('teklifList').innerHTML = l.length ? l.map(t => `
-    <div class="it"><div class="h"><b>${esc(t.kime)}</b><span>${t.adetli ? 'Adetli' : t.nakliyeli ? 'Nakliyeli' : 'Fabrika teslim'}</span></div>
+    <div class="it"><div class="h"><b>${esc(t.kime)}</b><span>${turAd(t)}</span></div>
       <div class="m">No ${esc(t.no)} · ${esc(fmtD(parseD(t.tarih)))} · ${(t.kalemler||[]).length} ürün${t.sevk ? ' · ' + esc(t.sevk) : ''}${t.adetli ? (h => ' · ' + h.tir + ' tır · ' + esc(TL(h.genel)))(adetHesap(t)) : t.nakliyeli ? ' · ton ' + esc(TL(t.ton)) : ''}</div>
       <div class="row"><button data-a="gor" data-id="${esc(t.id)}" class="pri">Gönder</button><button data-a="ac" data-id="${esc(t.id)}">Düzenle</button><button data-a="kop" data-id="${esc(t.id)}">Kopyala</button><button data-a="sil" data-id="${esc(t.id)}" class="del">Sil</button></div>
     </div>`).join('') : `<div class="empty">${S.teklifler.length ? 'Aramaya uyan teklif yok.' : 'Henüz teklif yok. "Yeni" sekmesinden ilk teklifini oluştur.'}</div>`;
@@ -843,7 +849,7 @@ function cizAdetli(ctx, t, img, minH){
   const F = (w, s) => ctx.font = w + ' ' + s + 'px ' + FONT;
   const yaz = (s, x, y, al, renk) => { if (renk) ctx.fillStyle = renk; ctx.textAlign = al || 'left'; ctx.fillText(s, x, y); };
   const kisalt = (s, w) => { s = String(s); while (ctx.measureText(s).width > w && s.length > 2) s = s.slice(0, -1); return s; };
-  let y = ustCiz(ctx, t, img, nak ? 'Adet bazlı sipariş teklifi · nakliyeli' : 'Adet bazlı sipariş teklifi · fabrika teslim');
+  let y = ustCiz(ctx, t, img, (t.tur === 'siparis' ? 'Sipariş adetli teklif (yazılan adetle)' : 'Adet bazlı sipariş teklifi') + (nak ? ' · nakliyeli' : ' · fabrika teslim'));
   // tablo
   const kol = nak
     ? [['ÜRÜN',21,'l'],['ADET',12,'r'],['AĞIRLIK (KG)',11,'r'],['ÜRÜN ADET FİYATI KDV DAHİL',13,'r'],['NAKLİYE ADET FİYATI KDV DAHİL',13,'r'],['KDV NAK. DAHİL BİRİM FİYAT',14,'r'],['TUTAR KDV NAK. DAHİL',16,'r']]
