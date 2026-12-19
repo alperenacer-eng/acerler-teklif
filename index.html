@@ -238,6 +238,7 @@ ol.adim li{margin:4px 0}
       <label>Paket adedi<input id="uPaket" inputmode="numeric"></label>
       <label>Fiyat (₺, KDV hariç fabrika teslim)<input id="uFiyat" inputmode="decimal"></label>
       <label>Sıra<input id="uSira" inputmode="numeric"></label>
+      <label class="w">Ürün sayfası linki (teklif PDF'inde "İncele")<input id="uLink" type="url" inputmode="url" autocomplete="off" placeholder="https://www.acerler.com/..."></label>
     </div>
     <div style="height:10px"></div>
     <div class="row"><button id="uKaydet" class="pri">Kaydet</button><button id="uVazgec">Vazgeç</button></div>
@@ -270,6 +271,7 @@ ol.adim li{margin:4px 0}
       <label>Bir tır kaç kg alır<input id="fTirKg" inputmode="numeric"></label>
       <label class="w">Varsayılan ödeme şartları (her satır ayrı)<textarea id="fOdeme"></textarea></label>
       <label class="w">Varsayılan nakliye notu<input id="fNakNot" autocomplete="off"></label>
+      <label class="w">Web sitesi (ürünün kendi linki yoksa "İncele" buraya gider)<input id="fSite" type="url" inputmode="url" autocomplete="off" placeholder="https://www.acerler.com"></label>
       <label class="w" style="margin-top:6px"><b>Proforma fatura bilgileri</b></label>
       <label class="w">Firma ünvanı (tam)<input id="fUnvan" autocomplete="off" placeholder="Örn. ACERLER ... SAN. VE TİC. A.Ş."></label>
       <label>Vergi dairesi<input id="fVd" autocomplete="off"></label>
@@ -449,7 +451,7 @@ function adetSatir(k, t){
   const yuv = t.tur !== 'siparis' && t.yuvarla !== false && pk > 0;
   const paket = pk > 0 ? (yuv ? Math.ceil(ist / pk) : ist / pk) : 0;
   const adet = yuv ? paket * pk : ist;
-  return { ad: k.ad, olcu: k.olcu, agirlik: num(k.agirlik), istenen: ist, paket, adet, kg: adet * num(k.agirlik), E, F: r2(E * kat), haric: adet * E };
+  return { ad: k.ad, olcu: k.olcu, link: k.link || '', agirlik: num(k.agirlik), istenen: ist, paket, adet, kg: adet * num(k.agirlik), E, F: r2(E * kat), haric: adet * E };
 }
 // Nakliye KDV dahil girilir. kg: ürün adet ağırlığı × kg fiyatı; tır: tır sayısı × tır fiyatı (adete ağırlığa göre dağıtılır).
 // Nakliye farkı (yalnız kg başı): son tırda boş kalan kg × kg fiyatı.
@@ -567,7 +569,7 @@ const secim = u => taslak.sec[u.id] || (taslak.sec[u.id] = { on: true, fiyat: sa
 function formdanTeklif(){
   const ad = !!taslak.adetli;
   const kalemler = siraliUrunler().filter(u => ad ? num(secim(u).adet) > 0 : secim(u).on)
-    .map(u => ({ ad: u.ad, olcu: u.olcu || '', agirlik: num(u.agirlik), paket: num(u.paket), fiyat: num(secim(u).fiyat), ...(ad ? { adet: num(secim(u).adet) } : {}) }));
+    .map(u => ({ ad: u.ad, olcu: u.olcu || '', link: u.link || '', agirlik: num(u.agirlik), paket: num(u.paket), fiyat: num(secim(u).fiyat), ...(ad ? { adet: num(secim(u).adet) } : {}) }));
   return {
     id: taslak.id, no: taslak.no || $('tNo').value, tarih: $('tTarih').value || bugun(),
     kime: $('mKime').value.trim(), ilgili: $('mIlgili').value.trim(), tel: $('mTel').value.trim(), sevk: $('mSevk').value.trim(),
@@ -753,13 +755,13 @@ function cizUrunler(){
       <div class="row yonetOnly"><button data-a="duz" data-id="${esc(u.id)}">Düzenle</button><button data-a="sil" data-id="${esc(u.id)}" class="del">Sil</button></div></div>`).join('')
     : '<div class="empty">Henüz ürün yok.</div>';
 }
-function urunFormTemizle(){ duzenUrunId = null; ['uAd','uOlcu','uAgirlik','uPaket','uFiyat','uSira'].forEach(i => $(i).value = ''); $('uBaslik').textContent = 'Ürün ekle'; }
+function urunFormTemizle(){ duzenUrunId = null; ['uAd','uOlcu','uAgirlik','uPaket','uFiyat','uSira','uLink'].forEach(i => $(i).value = ''); $('uBaslik').textContent = 'Ürün ekle'; }
 $('uVazgec').onclick = () => { urunFormTemizle(); $('uMsg').textContent = ''; };
 $('uKaydet').onclick = () => {
   const ad = $('uAd').value.trim(); if (!ad){ $('uMsg').textContent = 'Ürün cinsini yaz.'; return; }
   const id = duzenUrunId || uid();
   const sira = $('uSira').value.trim() ? num($('uSira').value) : (S.urunler.reduce((a,u) => Math.max(a, num(u.sira)), 0) + 1);
-  const u = { id, ad, olcu: $('uOlcu').value.trim(), agirlik: num($('uAgirlik').value), paket: num($('uPaket').value), fiyat: num($('uFiyat').value), sira };
+  const u = { id, ad, olcu: $('uOlcu').value.trim(), agirlik: num($('uAgirlik').value), paket: num($('uPaket').value), fiyat: num($('uFiyat').value), sira, link: linkNorm($('uLink').value) };
   S.urunler = S.urunler.filter(x => x.id !== id).concat(u);
   if (taslak?.sec[id]) delete taslak.sec[id];
   $('uMsg').textContent = depoYaz() ? 'Kaydedildi: ' + ad : '';
@@ -771,7 +773,7 @@ $('urunKart').addEventListener('click', async e => {
   const u = S.urunler.find(x => x.id === b.dataset.id); if (!u) return;
   if (b.dataset.a === 'duz'){
     duzenUrunId = u.id; $('uAd').value = u.ad; $('uOlcu').value = u.olcu || ''; $('uAgirlik').value = sayi.format(num(u.agirlik));
-    $('uPaket').value = u.paket ?? ''; $('uFiyat').value = sayi.format(num(u.fiyat)); $('uSira').value = u.sira ?? '';
+    $('uPaket').value = u.paket ?? ''; $('uFiyat').value = sayi.format(num(u.fiyat)); $('uSira').value = u.sira ?? ''; $('uLink').value = u.link || '';
     $('uBaslik').textContent = 'Ürünü düzenle'; scrollTo(0,0); $('uAd').focus();
   }
   if (b.dataset.a === 'sil' && await sor(u.ad + ' ürün listesinden silinsin mi? Eski teklifler etkilenmez.')){
@@ -785,12 +787,12 @@ function doldurAyar(){
   const f = firma();
   $('fYetkili').value = f.yetkili; $('fGsm').value = f.gsm; $('fEposta').value = f.eposta; $('fAdres').value = f.adres; $('fGrup').value = f.grup; $('fOnek').value = f.onek || '';
   $('fKdv').value = f.kdv || '20'; $('fTon').value = f.ton ? sayi.format(num(f.ton)) : ''; $('fOdeme').value = f.odeme; $('fNakNot').value = f.nakNot;
-  $('fUnvan').value = f.unvan || ''; $('fVd').value = f.vd || ''; $('fVn').value = f.vn || ''; $('fBanka').value = f.banka || ''; $('fGecerlilik').value = num(f.gecerlilik) || 7;
+  $('fSite').value = f.site || ''; $('fUnvan').value = f.unvan || ''; $('fVd').value = f.vd || ''; $('fVn').value = f.vn || ''; $('fBanka').value = f.banka || ''; $('fGecerlilik').value = num(f.gecerlilik) || 7;
   $('fTirFiyat').value = num(f.tirFiyat) ? sayi.format(num(f.tirFiyat)) : ''; $('fTirKg').value = sayi.format(num(f.tirKg) || 27500);
   const kilitli = !document.body.classList.contains('yonetici');
   document.querySelectorAll('.ortakAlan input, .ortakAlan select, .ortakAlan textarea').forEach(i => { i.disabled = kilitli; });
 }
-const ORTAK = ['adres','grup','kdv','ton','tirFiyat','tirKg','odeme','nakNot','unvan','vd','vn','banka','gecerlilik'];
+const ORTAK = ['site','adres','grup','kdv','ton','tirFiyat','tirKg','odeme','nakNot','unvan','vd','vn','banka','gecerlilik'];
 function firmaDegisti(){
   durum(); if (taslak && !taslak.no) $('tNo').value = siradakiNo();
   if (taslak && !taslak.dokunuldu) varsayilanlar();
@@ -815,7 +817,7 @@ $('fKaydet').onclick = () => {
   if (!document.body.classList.contains('yonetici')) return;
   S.firma = { adres: $('fAdres').value.trim(), grup: $('fGrup').value.trim(),
     onek: (S.firma || {}).onek || '', kdv: $('fKdv').value, ton: num($('fTon').value), tirFiyat: num($('fTirFiyat').value), tirKg: num($('fTirKg').value) || 27500, odeme: $('fOdeme').value, nakNot: $('fNakNot').value.trim(),
-    unvan: $('fUnvan').value.trim(), vd: $('fVd').value.trim(), vn: $('fVn').value.trim(), banka: $('fBanka').value.trim(), gecerlilik: num($('fGecerlilik').value) || 7 };
+    site: linkNorm($('fSite').value), unvan: $('fUnvan').value.trim(), vd: $('fVd').value.trim(), vn: $('fVn').value.trim(), banka: $('fBanka').value.trim(), gecerlilik: num($('fGecerlilik').value) || 7 };
   $('fMsg').textContent = depoYaz() ? 'Kaydedildi.' : '';
   firmaDegisti();
   window.firmaYayinla?.();
@@ -916,7 +918,8 @@ function cizAdetli(ctx, t, img, minH){
     ctx.fillStyle = n % 2 ? '#fff' : '#f8fafc'; ctx.fillRect(P, y, IW, rh);
     ctx.fillStyle = CIZ; ctx.fillRect(P, y + rh - 1, IW, 1);
     F(800, 19); yaz(kisalt(s.ad, X[0].w - 26), X[0].x + 18, y + 30, 'left', INK);
-    F(500, 15); yaz(kisalt(s.olcu, X[0].w - 26), X[0].x + 18, y + 52, 'left', MUTE);
+    const iw1 = inceleCiz(ctx, s, X[0].x + X[0].w - 10, y + 52);
+    F(500, 15); yaz(kisalt(s.olcu || '', X[0].w - 26 - iw1), X[0].x + 18, y + 52, 'left', MUTE);
     const d = nak
       ? [sayi.format(s.adet), sayi.format(Math.round(s.kg)), n2.format(s.F), n2.format(s.G), n2.format(s.B), n2.format(s.tutar)]
       : [sayi.format(s.adet), sayi.format(Math.round(s.kg)), n2.format(s.E), n2.format(s.F), n2.format(s.urunTutar)];
@@ -982,6 +985,15 @@ let LINKLER = null;   // PDF'te tıklanabilir alanlar (e-posta, telefon); son ç
 const telUri = tel => { let d = String(tel || '').replace(/\D/g, ''); if (!d) return '';
   if (d.startsWith('90') && d.length === 12) return 'tel:+' + d;
   if (d.startsWith('0')) d = d.slice(1); if (d.length === 10) d = '90' + d; return 'tel:+' + d; };
+const linkNorm = v => { v = String(v || '').trim(); if (!v) return ''; return /^https?:\/\//i.test(v) ? v : 'https://' + v.replace(/^\/+/, ''); };
+// ürün satırında "İncele ›" bağlantısı (PDF'te tıklanır); ürün linki yoksa firmanın web sitesi
+function inceleCiz(ctx, k, xSag, yy){
+  const uri = linkNorm(k.link) || linkNorm(firma().site); if (!uri) return 0;
+  ctx.font = '700 13px ' + FONT; ctx.textAlign = 'right'; ctx.fillStyle = '#1d4ed8';
+  const s = 'İncele ›', w = ctx.measureText(s).width; ctx.fillText(s, xSag, yy); ctx.fillRect(xSag - w, yy + 3, w, 1.2);
+  if (LINKLER) LINKLER.push({ x: xSag - w - 10, y: yy - 20, w: w + 20, h: 30, uri });
+  return w + 14;
+}
 function ynAraclar(ctx){
   const F = (w, s) => ctx.font = w + ' ' + s + 'px ' + FONT;
   const yaz = (s, x, y, al, renk) => { if (renk) ctx.fillStyle = renk; ctx.textAlign = al || 'left'; ctx.fillText(s, x, y); };
@@ -1107,7 +1119,8 @@ function cizTeklif(ctx, t, img, minH){
     ctx.fillStyle = n % 2 ? '#fff' : '#f8fafc'; ctx.fillRect(P, y, IW, rh);
     ctx.fillStyle = CIZ; ctx.fillRect(P, y + rh - 1, IW, 1);
     F(800, 19); yaz(kisalt(k.ad, X[0].w - 26), X[0].x + 18, y + 30, 'left', INK);
-    F(500, 15); yaz(kisalt(k.olcu || '', X[0].w - 26), X[0].x + 18, y + 52, 'left', MUTE);
+    const iw1 = inceleCiz(ctx, k, X[0].x + X[0].w - 10, y + 52);
+    F(500, 15); yaz(kisalt(k.olcu || '', X[0].w - 26 - iw1), X[0].x + 18, y + 52, 'left', MUTE);
     const d = nak
       ? [n2.format(k.agirlik), sayi.format(k.paket), n2.format(h.E), n2.format(h.F), n2.format(h.G), n2.format(h.H), n2.format(h.I)]
       : [n2.format(k.agirlik), sayi.format(k.paket), n2.format(h.E), n2.format(h.F)];
@@ -1275,7 +1288,7 @@ function pdfYap(canvas){
   ekle(jpg); ekle('\nendstream\nendobj\n');
   const cs = 'q ' + pw + ' 0 0 ' + ph + ' 0 0 cm /Im0 Do Q';
   obj(5, '<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream');
-  const pdfStr = u => '(' + String(u).replace(/[^\x20-\x7e]/g, '').replace(/[\\()]/g, m => '\\' + m) + ')';
+  const pdfStr = u => { try { u = encodeURI(decodeURI(String(u))); } catch(e){} return '(' + String(u).replace(/[^\x20-\x7e]/g, '').replace(/[\\()]/g, m => '\\' + m) + ')'; };
   lk.forEach((l, i) => {
     const x1 = (l.x * sx).toFixed(2), x2 = ((l.x + l.w) * sx).toFixed(2), y1 = (ph - (l.y + l.h) * sy).toFixed(2), y2 = (ph - l.y * sy).toFixed(2);
     obj(6 + i, '<< /Type /Annot /Subtype /Link /Rect [' + x1 + ' ' + y1 + ' ' + x2 + ' ' + y2 + '] /Border [0 0 0] /A << /S /URI /URI ' + pdfStr(l.uri) + ' >> >>');
