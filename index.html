@@ -843,38 +843,7 @@ function cizAdetli(ctx, t, img, minH){
   const F = (w, s) => ctx.font = w + ' ' + s + 'px ' + FONT;
   const yaz = (s, x, y, al, renk) => { if (renk) ctx.fillStyle = renk; ctx.textAlign = al || 'left'; ctx.fillText(s, x, y); };
   const kisalt = (s, w) => { s = String(s); while (ctx.measureText(s).width > w && s.length > 2) s = s.slice(0, -1); return s; };
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, ctx.canvas.height); ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = NAVY; ctx.fillRect(0, 0, W, 14); ctx.fillStyle = OR; ctx.fillRect(0, 14, W, 6);
-  let y = 50;
-  const [logo, sektor] = img || [];
-  if (logo){ const w = 820, hh = w * logo.height / logo.width; ctx.drawImage(logo, (W-w)/2, y, w, hh); y += hh + 16; }
-  else { F(800, 60); yaz('ACERLER BİMS', W/2, y + 64, 'center', NAVY); y += 92; }
-  if (sektor){ const hh = IW * sektor.height / sektor.width; ctx.drawImage(sektor, P, y, IW, hh); y += hh + 30; }
-  // başlık
-  F(800, 46); yaz('FİYAT TEKLİFİ', P, y + 44, 'left', NAVY);
-  F(600, 19); yaz('Adet bazlı sipariş teklifi', P, y + 76, 'left', MUTE);
-  const cw = 230, ch = 78, cx2 = W - P - cw, cx1 = cx2 - cw - 12;
-  [[cx1, 'TEKLİF NO', t.no], [cx2, 'TARİH', fmtD(parseD(t.tarih))]].forEach(([x, a, v]) => {
-    yuvarlak(ctx, x, y + 4, cw, ch, 14); ctx.fillStyle = NAVY; ctx.fill();
-    F(700, 14); yaz(a, x + 18, y + 32, 'left', '#c7c9e8'); F(800, 24); yaz(kisalt(v, cw - 36), x + 18, y + 66, 'left', '#fff');
-  });
-  y += 104;
-  // müşteri / hazırlayan kartları
-  const kw = (IW - 16) / 2;
-  const kart = (x, baslik, satir) => {
-    F(700, 21); const sat = satir.filter(([, v]) => v).map(([a, v]) => [a, sar(ctx, ust(v), kw - 170)]);
-    const kh = 58 + sat.reduce((a, [, l]) => a + l.length * 28 + 8, 0) + 10;
-    return { kh, ciz: (yy, H) => {
-      yuvarlak(ctx, x, yy, kw, H, 16); ctx.fillStyle = ACIK; ctx.fill();
-      ctx.fillStyle = OR; ctx.fillRect(x, yy + 18, 6, 30);
-      F(800, 16); yaz(baslik, x + 24, yy + 40, 'left', OR);
-      let sy = yy + 76;
-      sat.forEach(([a, l]) => { F(600, 15); yaz(a, x + 24, sy, 'left', MUTE); F(700, 20); l.forEach((s, j) => yaz(s, x + 160, sy + j * 28, 'left', INK)); sy += l.length * 28 + 8; });
-    } };
-  };
-  const k1 = kart(P, 'MÜŞTERİ', [['Firma', t.kime], ['İlgili kişi', t.ilgili], ['Sevk yeri', t.sevk]]);
-  const k2 = kart(P + kw + 16, 'HAZIRLAYAN', [['Yetkili', f.yetkili], ['Gsm', f.gsm], ['E-posta', String(f.eposta || '').toLocaleLowerCase('tr')]]);
-  const KH = Math.max(k1.kh, k2.kh); k1.ciz(y, KH); k2.ciz(y, KH); y += KH + 28;
+  let y = ustCiz(ctx, t, img, nak ? 'Adet bazlı sipariş teklifi · nakliyeli' : 'Adet bazlı sipariş teklifi · fabrika teslim');
   // tablo
   const kol = nak
     ? [['ÜRÜN',21,'l'],['ADET',12,'r'],['AĞIRLIK (KG)',11,'r'],['ÜRÜN ADET FİYATI KDV DAHİL',13,'r'],['NAKLİYE ADET FİYATI KDV DAHİL',13,'r'],['KDV NAK. DAHİL BİRİM FİYAT',14,'r'],['TUTAR KDV NAK. DAHİL',16,'r']]
@@ -949,7 +918,72 @@ function cizAdetli(ctx, t, img, minH){
   F(500, 15); yaz('Fiyatlar teklif tarihinde geçerlidir. Tır sayısı ' + sayi.format(h.kap) + ' kg tır kapasitesine göre hesaplanmıştır.', P, y + 16, 'left', MUTE);
   y += 30;
   if (h.fark){ yaz('Nakliye farkı: tır tam kapasite ücretlendirildiği için son tırda boş kalan tonaj için alınır.', P, y + 12, 'left', MUTE); y += 26; }
-  // alt bant
+  return altCiz(ctx, y, minH);
+}
+/* ---------- yeni nesil teklif: ortak parçalar ---------- */
+const YN = { W: 1240, P: 56, NAVY: '#1f1d5e', OR: '#f26522', INK: '#0f172a', MUTE: '#64748b', ACIK: '#f1f5f9', CIZ: '#cbd5e1' };
+let LINKLER = null;   // PDF'te tıklanabilir alanlar (e-posta, telefon); son çizimde doldurulur
+const telUri = tel => { let d = String(tel || '').replace(/\D/g, ''); if (!d) return '';
+  if (d.startsWith('90') && d.length === 12) return 'tel:+' + d;
+  if (d.startsWith('0')) d = d.slice(1); if (d.length === 10) d = '90' + d; return 'tel:+' + d; };
+function ynAraclar(ctx){
+  const F = (w, s) => ctx.font = w + ' ' + s + 'px ' + FONT;
+  const yaz = (s, x, y, al, renk) => { if (renk) ctx.fillStyle = renk; ctx.textAlign = al || 'left'; ctx.fillText(s, x, y); };
+  const kisalt = (s, w) => { s = String(s); while (ctx.measureText(s).width > w && s.length > 2) s = s.slice(0, -1); return s; };
+  return { F, yaz, kisalt };
+}
+// logo, başlık, teklif no/tarih, MÜŞTERİ ve HAZIRLAYAN kartları; çizimin devam edeceği y'yi döner
+function ustCiz(ctx, t, img, altBaslik){
+  const { W, P, NAVY, OR, INK, MUTE, ACIK } = YN, IW = W - 2*P, f = firma();
+  const { F, yaz, kisalt } = ynAraclar(ctx);
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, ctx.canvas.height); ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = NAVY; ctx.fillRect(0, 0, W, 14); ctx.fillStyle = OR; ctx.fillRect(0, 14, W, 6);
+  let y = 50;
+  const [logo, sektor] = img || [];
+  if (logo){ const w = 820, hh = w * logo.height / logo.width; ctx.drawImage(logo, (W-w)/2, y, w, hh); y += hh + 16; }
+  else { F(800, 60); yaz('ACERLER BİMS', W/2, y + 64, 'center', NAVY); y += 92; }
+  if (sektor){ const hh = IW * sektor.height / sektor.width; ctx.drawImage(sektor, P, y, IW, hh); y += hh + 30; }
+  F(800, 46); yaz('FİYAT TEKLİFİ', P, y + 44, 'left', NAVY);
+  F(600, 19); yaz(altBaslik, P, y + 76, 'left', MUTE);
+  const cw = 230, ch = 78, cx2 = W - P - cw, cx1 = cx2 - cw - 12;
+  [[cx1, 'TEKLİF NO', t.no], [cx2, 'TARİH', fmtD(parseD(t.tarih))]].forEach(([x, a, v]) => {
+    yuvarlak(ctx, x, y + 4, cw, ch, 14); ctx.fillStyle = NAVY; ctx.fill();
+    F(700, 14); yaz(a, x + 18, y + 32, 'left', '#c7c9e8'); F(800, 24); yaz(kisalt(v, cw - 36), x + 18, y + 66, 'left', '#fff');
+  });
+  y += 104;
+  const kw = (IW - 16) / 2;
+  // satır: [etiket, değer, { kucuk, link }]
+  const kart = (x, baslik, satir) => {
+    F(700, 21);
+    const sat = satir.filter(([, v]) => v).map(([a, v, o = {}]) => [a, o.kucuk ? [kisalt(v, kw - 184)] : sar(ctx, ust(v), kw - 170), o]);
+    const kh = 58 + sat.reduce((a, [, l]) => a + l.length * 28 + 8, 0) + 10;
+    return { kh, ciz: (yy, H) => {
+      yuvarlak(ctx, x, yy, kw, H, 16); ctx.fillStyle = ACIK; ctx.fill();
+      ctx.fillStyle = OR; ctx.fillRect(x, yy + 18, 6, 30);
+      F(800, 16); yaz(baslik, x + 24, yy + 40, 'left', OR);
+      let sy = yy + 76;
+      sat.forEach(([a, l, o]) => {
+        F(600, 15); yaz(a, x + 24, sy, 'left', MUTE);
+        F(o.kucuk ? 600 : 700, o.kucuk ? 19 : 20);
+        l.forEach((s, j) => {
+          const renk = o.link ? '#1d4ed8' : INK; yaz(s, x + 160, sy + j * 28, 'left', renk);
+          if (o.link){ const w = ctx.measureText(s).width; ctx.fillStyle = renk; ctx.fillRect(x + 160, sy + j * 28 + 4, w, 1.5);
+            if (LINKLER) LINKLER.push({ x: x + 150, y: sy + j * 28 - 24, w: w + 20, h: 34, uri: o.link }); }
+        });
+        sy += l.length * 28 + 8;
+      });
+    } };
+  };
+  const eposta = String(f.eposta || '').trim().toLocaleLowerCase('tr');
+  const k1 = kart(P, 'MÜŞTERİ', [['Firma', t.kime], ['İlgili kişi', t.ilgili], ['Sevk yeri', t.sevk]]);
+  const k2 = kart(P + kw + 16, 'HAZIRLAYAN', [['Yetkili', f.yetkili], ['Gsm', f.gsm, { link: telUri(f.gsm) }], ['E-posta', eposta, { kucuk: true, link: eposta ? 'mailto:' + eposta : '' }]]);
+  const KH = Math.max(k1.kh, k2.kh); k1.ciz(y, KH); k2.ciz(y, KH);
+  return y + KH + 28;
+}
+// alttaki lacivert bant (adres satırı); sayfa yüksekliğini döner
+function altCiz(ctx, y, minH){
+  const { W, P, NAVY, OR } = YN, IW = W - 2*P, f = firma();
+  const { F, yaz } = ynAraclar(ctx);
   F(700, 16); const al = sar(ctx, f.adres, IW);
   const fh = al.length * 24 + 40;
   y = Math.max(y + 30, (minH || 0) - fh);
@@ -957,75 +991,78 @@ function cizAdetli(ctx, t, img, minH){
   al.forEach((s, j) => yaz(s, W/2, y + 34 + j * 24, 'center', '#fff'));
   return y + fh;
 }
+// ödeme şartları kutusu ve nakliye notu (tam genişlik)
+function sartCiz(ctx, t, y){
+  const { W, P, OR, INK, CIZ } = YN, IW = W - 2*P;
+  const { F, yaz } = ynAraclar(ctx);
+  const odeme = String(t.odeme || '').split('\n').map(s => s.trim().replace(/^-\s*/, '')).filter(Boolean);
+  if (odeme.length){
+    F(600, 17); const odSat = odeme.map(s => sar(ctx, s, IW - 70));
+    const sh = 66 + odSat.reduce((a, l) => a + l.length * 25 + 10, 0);
+    yuvarlak(ctx, P, y, IW, sh, 16); ctx.strokeStyle = CIZ; ctx.lineWidth = 2; ctx.stroke();
+    F(800, 16); yaz('ÖDEME ŞEKLİ VE ŞARTLAR', P + 24, y + 40, 'left', OR);
+    let sy = y + 74;
+    odSat.forEach(l => { ctx.fillStyle = OR; ctx.beginPath(); ctx.arc(P + 30, sy - 6, 5, 0, 7); ctx.fill(); F(600, 17); l.forEach((s, j) => yaz(s, P + 46, sy + j * 25, 'left', INK)); sy += l.length * 25 + 10; });
+    y += sh + 20;
+  }
+  if (t.nakNot){
+    F(700, 16); const l = sar(ctx, ust(t.nakNot), IW - 60); const nh = l.length * 24 + 30;
+    yuvarlak(ctx, P, y, IW, nh, 14); ctx.fillStyle = '#fff7ed'; ctx.fill(); ctx.fillStyle = OR; ctx.fillRect(P, y, 8, nh);
+    l.forEach((s, j) => yaz(s, P + 30, y + 38 + j * 24, 'left', '#9a3412')); y += nh + 20;
+  }
+  return y;
+}
 function cizTeklif(ctx, t, img, minH){
   if (t.adetli) return cizAdetli(ctx, t, img, minH);
-  const W = 1240, P = 60, IW = W - 2*P, SIYAH = '#111', BAS = '#8db4e2', TEK = '#95b3d7', ODE = '#fac090', SARI = '#ffff00', MAVI = '#0070c0', NAVY = '#1f1d5e';
-  const f = firma();
-  const F = (w, s) => ctx.font = w + ' ' + s + 'px ' + FONT;
-  const yaz = (s, x, y, al) => { ctx.textAlign = al || 'left'; ctx.fillText(s, x, y); };
-  const kutu = (x, y, w, h, dolgu) => { if (dolgu){ ctx.fillStyle = dolgu; ctx.fillRect(x, y, w, h); } ctx.strokeStyle = SIYAH; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, h); };
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, ctx.canvas.height); ctx.textBaseline = 'alphabetic';
-  let y = 40;
-  const [logo, sektor] = img || [];
-  if (logo){ const w = 980, h = w * logo.height / logo.width; ctx.drawImage(logo, (W-w)/2, y, w, h); y += h + 18; }
-  else { ctx.fillStyle = NAVY; F(800, 64); yaz('ACERLER BİMS', W/2, y + 70, 'center'); y += 100; }
-  if (sektor){ const w = IW, h = w * sektor.height / sektor.width; ctx.drawImage(sektor, P, y, w, h); y += h + 26; }
-  ctx.fillStyle = SIYAH; F(700, 22);
-  yaz('TEKLİF NO: ' + t.no, P, y + 24); yaz('TARİH: ' + fmtD(parseD(t.tarih)), W - P, y + 24, 'right');
-  y += 44;
-  kutu(P, y, IW, 50, TEK); ctx.fillStyle = SIYAH; F(800, 28); yaz('TEKLİF', W/2, y + 35, 'center'); y += 50;
-  const sol = [['KİME', t.kime], ['İLGİLİ KİŞİ', t.ilgili], ['SEVK YERİ', t.sevk]];
-  const sag = [['YETKİLİ', f.yetkili], ['Gsm', f.gsm], ['e-mail', f.eposta]];
-  const yarim = IW * 0.6;
-  let bilgiH = 0; F(700, 21);
-  const satirlar = sol.map(([, v]) => sar(ctx, ust(v), yarim - 200));
-  satirlar.forEach(s => bilgiH += Math.max(1, s.length) * 30 + 14);
-  bilgiH = Math.max(bilgiH, 3 * 44) + 16;
-  kutu(P, y, IW, bilgiH);
-  let sy = y + 36;
-  sol.forEach(([a], i) => { ctx.fillStyle = SIYAH; F(700, 20); yaz(a + ' :', P + 16, sy); F(700, 21); satirlar[i].forEach((l, j) => yaz(l, P + 190, sy + j*30)); sy += Math.max(1, satirlar[i].length) * 30 + 14; });
-  sy = y + 36;
-  sag.forEach(([a, v]) => { ctx.fillStyle = SIYAH; F(700, 20); yaz(a + ' :', P + yarim + 10, sy); F(a === 'e-mail' ? 500 : 700, 19); yaz(String(v||''), P + yarim + 130, sy); sy += 44; });
-  y += bilgiH;
-  kutu(P, y, IW, 56); ctx.fillStyle = SIYAH; F(800, 26); yaz('ÜRÜN BİLGİLERİ', W/2, y + 38, 'center'); y += 56;
-  kutu(P, y, IW, 44); F(700, 21); yaz(ust(f.grup || 'BLOK ÜRÜNLER'), W/2, y + 30, 'center'); y += 44;
-  const kol = t.nakliyeli
-    ? [['ÜRÜN CİNSİ',15.1,'l'],['ÖLÇÜ',13.6,'l'],['SEVK AĞIRLIĞI',9.6,'r'],['PAKET ADETİ',11.2,'r'],['KDV HARİÇ FABRİKA TESLİM',9.2,'r'],['KDV DAHİL FABRİKA TESLİM',14.9,'r'],['NAKLİYE KDV DAHİL',10.5,'r'],['NAKLİYE DAHİL KDV HARİÇ',11,'r'],['KDV NAK DAHİL TUTAR',20.6,'r']]
-    : [['ÜRÜN CİNSİ',15.1,'l'],['ÖLÇÜ',13.6,'l'],['SEVK AĞIRLIĞI',9.6,'r'],['PAKET ADETİ',11.2,'r'],['KDV HARİÇ FABRİKA TESLİM',20,'r'],['KDV DAHİL FABRİKA TESLİM',30,'r']];
-  const top = kol.reduce((a,k) => a + k[1], 0);
+  const { W, P, NAVY, OR, INK, MUTE, ACIK, CIZ } = YN, IW = W - 2*P, f = firma(), nak = !!t.nakliyeli;
+  const { F, yaz, kisalt } = ynAraclar(ctx);
+  let y = ustCiz(ctx, t, img, nak ? 'Nakliyeli fiyat teklifi (paket fiyatları)' : 'Fabrika teslim fiyat teklifi (paket fiyatları)');
+  F(800, 18); yaz(ust(f.grup || 'BLOK ÜRÜNLER'), P, y + 6, 'left', NAVY);
+  ctx.fillStyle = OR; ctx.fillRect(P, y + 16, 46, 4); y += 34;
+  const kol = nak
+    ? [['ÜRÜN',22,'l'],['SEVK AĞIRLIĞI (KG)',10,'r'],['PAKET ADETİ',9,'r'],['KDV HARİÇ FABRİKA TESLİM',11,'r'],['KDV DAHİL FABRİKA TESLİM',11,'r'],['NAKLİYE KDV DAHİL',11,'r'],['NAKLİYE DAHİL KDV HARİÇ',12,'r'],['KDV NAKLİYE DAHİL TUTAR',14,'r']]
+    : [['ÜRÜN',28,'l'],['SEVK AĞIRLIĞI (KG)',14,'r'],['PAKET ADETİ',13,'r'],['KDV HARİÇ FABRİKA TESLİM',21,'r'],['KDV DAHİL FABRİKA TESLİM',24,'r']];
+  const top = kol.reduce((a, k) => a + k[1], 0);
   let cx = P; const X = kol.map(k => { const w = IW * k[1] / top, o = { x: cx, w, al: k[2] }; cx += w; return o; });
-  F(700, 15);
-  const basSat = kol.map((k, i) => sar(ctx, k[0], X[i].w - 12));
-  const bh = Math.max(...basSat.map(s => s.length)) * 19 + 22;
-  kol.forEach((k, i) => { kutu(X[i].x, y, X[i].w, bh, BAS); ctx.fillStyle = SIYAH; basSat[i].forEach((l, j) => yaz(l, X[i].x + X[i].w/2, y + (bh - basSat[i].length*19)/2 + 15 + j*19, 'center')); });
+  F(800, 13); const bs = kol.map((k, i) => sar(ctx, k[0], X[i].w - 18));
+  const bh = Math.max(...bs.map(l => l.length)) * 17 + 26;
+  yuvarlak(ctx, P, y, IW, bh + 12, 14); ctx.fillStyle = NAVY; ctx.fill();
+  kol.forEach((k, i) => bs[i].forEach((l, j) => { const yy = y + (bh - bs[i].length * 17) / 2 + 16 + j * 17;
+    if (X[i].al === 'l') yaz(l, X[i].x + 18, yy, 'left', '#fff'); else yaz(l, X[i].x + X[i].w - 12, yy, 'right', '#fff'); }));
   y += bh;
-  const rh = 42;
-  t.kalemler.forEach(k => {
+  const rh = 68;
+  t.kalemler.forEach((k, n) => {
     const h = satirHesap(k, t);
-    const d = t.nakliyeli
-      ? [k.ad, k.olcu, n2.format(k.agirlik), sayi.format(k.paket), n2.format(h.E), n2.format(h.F), n2.format(h.G), n2.format(h.H), n2.format(h.I)]
-      : [k.ad, k.olcu, n2.format(k.agirlik), sayi.format(k.paket), n2.format(h.E), n2.format(h.F)];
-    d.forEach((v, i) => {
-      kutu(X[i].x, y, X[i].w, rh); ctx.fillStyle = SIYAH;
-      F(i === 0 || i === d.length - 1 ? 700 : 500, i === 0 ? 17 : 18);
-      let s = String(v); while (ctx.measureText(s).width > X[i].w - 14 && s.length > 2) s = s.slice(0, -1);
-      if (X[i].al === 'l') yaz(s, X[i].x + 8, y + 28); else yaz(s, X[i].x + X[i].w - 8, y + 28, 'right');
-    });
+    ctx.fillStyle = n % 2 ? '#fff' : '#f8fafc'; ctx.fillRect(P, y, IW, rh);
+    ctx.fillStyle = CIZ; ctx.fillRect(P, y + rh - 1, IW, 1);
+    F(800, 19); yaz(kisalt(k.ad, X[0].w - 26), X[0].x + 18, y + 30, 'left', INK);
+    F(500, 15); yaz(kisalt(k.olcu || '', X[0].w - 26), X[0].x + 18, y + 52, 'left', MUTE);
+    const d = nak
+      ? [n2.format(k.agirlik), sayi.format(k.paket), n2.format(h.E), n2.format(h.F), n2.format(h.G), n2.format(h.H), n2.format(h.I)]
+      : [n2.format(k.agirlik), sayi.format(k.paket), n2.format(h.E), n2.format(h.F)];
+    d.forEach((v, j) => { const i = j + 1, son = i === kol.length - 1;
+      F(son ? 800 : 600, son ? 20 : 18); yaz(kisalt(v, X[i].w - 20), X[i].x + X[i].w - 12, y + 40, 'right', son ? OR : INK); });
     y += rh;
   });
-  if (t.nakliyeli){
-    kutu(P, y, IW, 44); ctx.fillStyle = SIYAH; F(700, 19);
-    yaz('NAKLİYE TON FİYATI (KDV DAHİL):', P + 16, y + 29); F(800, 20); yaz(TL(t.ton), W - P - 12, y + 29, 'right');
-    y += 44;
+  ctx.fillStyle = NAVY; ctx.fillRect(P, y, IW, 3); y += 30;
+  const bhh = 92;
+  yuvarlak(ctx, P, y, IW, bhh, 16); ctx.fillStyle = nak ? NAVY : ACIK; ctx.fill();
+  ctx.fillStyle = OR; ctx.fillRect(P + 20, y, 46, 5);
+  if (nak){
+    tirCiz(ctx, P + 28, y + 30, 30, OR);
+    F(700, 15); yaz('NAKLİYE TON FİYATI (KDV DAHİL)', P + 120, y + 40, 'left', '#c7c9e8');
+    F(500, 14); yaz('Nakliye bedeli ürün ağırlığına göre paket fiyatına eklenmiştir.', P + 120, y + 66, 'left', '#c7c9e8');
+    F(800, 34); yaz(TL(t.ton), W - P - 28, y + 60, 'right', '#fff');
+  } else {
+    F(700, 15); yaz('TESLİM ŞEKLİ', P + 28, y + 40, 'left', MUTE);
+    F(800, 26); yaz('FABRİKA TESLİM', P + 28, y + 72, 'left', NAVY);
+    F(500, 15); yaz('Fiyatlara nakliye dahil değildir.', W - P - 28, y + 58, 'right', MUTE);
   }
-  const od = String(t.odeme||'').split('\n').map(s => s.trim()).filter(Boolean);
-  F(700, 18);
-  od.forEach(s => { const l = sar(ctx, ust(s), IW - 60); const h = l.length * 26 + 16; kutu(P, y, IW, h, ODE); ctx.fillStyle = SIYAH; l.forEach((x, j) => yaz(x, P + 40, y + 28 + j*26)); y += h; });
-  if (t.nakNot){ const l = sar(ctx, ust(t.nakNot), IW - 40); const h = l.length * 26 + 16; kutu(P, y, IW, h, SARI); ctx.fillStyle = SIYAH; l.forEach((x, j) => yaz(x, W/2, y + 28 + j*26, 'center')); y += h; }
-  y = Math.max(y + 40, (minH || 0) - 60);
-  ctx.fillStyle = MAVI; F(700, 17);
-  sar(ctx, f.adres, IW).forEach((l, j) => yaz(l, W/2, y + j*24, 'center'));
-  return y + 50;
+  y += bhh + 24;
+  y = sartCiz(ctx, t, y);
+  F(500, 15); yaz('Fiyatlar paket fiyatıdır ve teklif tarihinde geçerlidir.', P, y + 16, 'left', MUTE);
+  y += 30;
+  return altCiz(ctx, y, minH);
 }
 async function teklifCanvas(t){
   try { await Promise.all([400, 500, 700, 800].map(w => document.fonts.load(w + ' 20px Montserrat'))); } catch(e){}
@@ -1033,7 +1070,9 @@ async function teklifCanvas(t){
   const olc = document.createElement('canvas'); olc.width = 1240; olc.height = 12000;
   const H = Math.ceil(cizTeklif(olc.getContext('2d'), t, img));
   const c = document.createElement('canvas'); c.width = 1240; c.height = Math.max(H, 1754);
+  LINKLER = [];
   cizTeklif(c.getContext('2d'), t, img, c.height);
+  c.linkler = LINKLER; LINKLER = null;
   return c;
 }
 
@@ -1050,15 +1089,22 @@ function pdfYap(canvas){
   ekle('%PDF-1.4\n'); ekle(new Uint8Array([37,226,227,207,211,10]));
   obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
   obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-  obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pw + ' ' + ph + '] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
+  const lk = (canvas.linkler || []).filter(l => l.uri), sx = pw / w, sy = ph / h;
+  const annot = lk.map((_, i) => (6 + i) + ' 0 R').join(' ');
+  obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pw + ' ' + ph + '] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R' + (lk.length ? ' /Annots [' + annot + ']' : '') + ' >>');
   ofs[4] = len;
   ekle('4 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + w + ' /Height ' + h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.length + ' >>\nstream\n');
   ekle(jpg); ekle('\nendstream\nendobj\n');
   const cs = 'q ' + pw + ' 0 0 ' + ph + ' 0 0 cm /Im0 Do Q';
   obj(5, '<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream');
-  const xref = len;
-  ekle('xref\n0 6\n0000000000 65535 f \n' + [1,2,3,4,5].map(n => String(ofs[n]).padStart(10,'0') + ' 00000 n \n').join(''));
-  ekle('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+  const pdfStr = u => '(' + String(u).replace(/[^\x20-\x7e]/g, '').replace(/[\\()]/g, m => '\\' + m) + ')';
+  lk.forEach((l, i) => {
+    const x1 = (l.x * sx).toFixed(2), x2 = ((l.x + l.w) * sx).toFixed(2), y1 = (ph - (l.y + l.h) * sy).toFixed(2), y2 = (ph - l.y * sy).toFixed(2);
+    obj(6 + i, '<< /Type /Annot /Subtype /Link /Rect [' + x1 + ' ' + y1 + ' ' + x2 + ' ' + y2 + '] /Border [0 0 0] /A << /S /URI /URI ' + pdfStr(l.uri) + ' >> >>');
+  });
+  const n = 6 + lk.length, xref = len;
+  ekle('xref\n0 ' + n + '\n0000000000 65535 f \n' + Array.from({ length: n - 1 }, (_, i) => String(ofs[i + 1]).padStart(10,'0') + ' 00000 n \n').join(''));
+  ekle('trailer\n<< /Size ' + n + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
   return new Blob(parts, { type: 'application/pdf' });
 }
 
