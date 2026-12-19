@@ -251,12 +251,9 @@ ol.adim li{margin:4px 0}
   </div>
   <div class="card">
     <h3>Firma bilgileri (teklifte çıkan)</h3>
-    <p class="note persOnly" style="margin:0 0 10px">Bu bilgileri yönetici belirler; tüm tekliflerde aynı çıkar. Değişiklik gerekiyorsa yöneticiye söyle.</p>
-    <p class="note yonetOnly" style="margin:0 0 10px">Burada kaydettiğin bilgiler tüm personelin teklif formuna anında gelir.</p>
+    <p class="note persOnly" style="margin:0 0 10px">Bu bilgileri yönetici belirler; herkesin teklifinde aynı çıkar. Değişiklik gerekiyorsa yöneticiye söyle.</p>
+    <p class="note yonetOnly" style="margin:0 0 10px">Burada kaydettiğin bilgiler tüm personelin teklif formuna anında gelir. Yetkili adı, GSM ve e-posta herkesin kendisine aittir (aşağıdaki kart).</p>
     <div class="g ortakAlan">
-      <label>Yetkili<input id="fYetkili" autocomplete="off"></label>
-      <label>Gsm<input id="fGsm" type="tel" autocomplete="off"></label>
-      <label class="w">E-posta<input id="fEposta" type="email" autocomplete="off"></label>
       <label class="w">Alt satır (adres, telefon, faks)<input id="fAdres" autocomplete="off"></label>
       <label>Tablo başlığı<input id="fGrup" autocomplete="off"></label>
       <label>Varsayılan KDV %<select id="fKdv"><option>20</option><option>10</option><option>1</option><option>0</option></select></label>
@@ -271,10 +268,16 @@ ol.adim li{margin:4px 0}
     <p class="msg" id="fMsg"></p>
   </div>
   <div class="card">
-    <h3>Bu telefon</h3>
-    <div class="g"><label class="w">Teklif no harfi (bu telefona özel)<input id="fOnek" autocomplete="off" maxlength="3" placeholder="Örn. A"></label></div>
+    <h3>Benim bilgilerim</h3>
+    <p class="note" style="margin:0 0 10px">Hazırladığın tekliflerde "Hazırlayan / Yetkili" kısmında bu bilgiler çıkar.</p>
+    <div class="g">
+      <label>Yetkili (adın)<input id="fYetkili" autocomplete="off"></label>
+      <label>Gsm<input id="fGsm" type="tel" autocomplete="off" placeholder="5xx xxx xx xx"></label>
+      <label class="w">E-posta<input id="fEposta" type="email" autocomplete="off"></label>
+      <label class="w">Teklif no harfi (bu telefona özel)<input id="fOnek" autocomplete="off" maxlength="3" placeholder="Örn. A"></label>
+    </div>
     <div style="height:10px"></div>
-    <button id="fOnekKaydet" style="width:100%">Harfi kaydet</button>
+    <button id="fOnekKaydet" class="pri" style="width:100%">Bilgilerimi kaydet</button>
     <p class="msg" id="fOnekMsg"></p>
     <p class="note">Her telefona farklı bir harf ver (A, B, C…), teklif numaraları karışmasın: A-2026-001 gibi.</p>
   </div>
@@ -405,7 +408,8 @@ function depoYaz(){
   try { localStorage.setItem(K, JSON.stringify(S)); return true; }
   catch(e){ uyar('Kaydedilemedi: telefonun bu sayfa için hafızası dolu ya da gizli sekmede açıksın.'); return false; }
 }
-const firma = () => ({ ...FIRMA, ...S.firma });
+// ortak firma bilgisi (yöneticiden) + kişinin kendi yetkili/gsm/e-posta bilgisi (S.ben, telefona özel)
+const firma = () => ({ ...FIRMA, ...S.firma, ...(S.ben || {}) });
 
 let taslak = null, duzenUrunId = null, sonCanvas = null, sonTeklif = null, sonPdf = null, sonPng = null;
 
@@ -748,7 +752,7 @@ function doldurAyar(){
   const kilitli = !document.body.classList.contains('yonetici');
   document.querySelectorAll('.ortakAlan input, .ortakAlan select, .ortakAlan textarea').forEach(i => { i.disabled = kilitli; });
 }
-const ORTAK = ['yetkili','gsm','eposta','adres','grup','kdv','ton','tirFiyat','tirKg','odeme','nakNot'];
+const ORTAK = ['adres','grup','kdv','ton','tirFiyat','tirKg','odeme','nakNot'];
 function firmaDegisti(){
   durum(); if (taslak && !taslak.no) $('tNo').value = siradakiNo();
   if (taslak && !taslak.dokunuldu) varsayilanlar();
@@ -764,13 +768,14 @@ function firmaUygula(ortak){
 }
 $('fOnekKaydet').onclick = () => {
   S.firma = { ...(S.firma || {}), onek: ust($('fOnek').value).replace(/[^A-ZÇĞİÖŞÜ0-9]/g,'') };
+  S.ben = { ...(S.ben || {}), yetkili: $('fYetkili').value.trim(), gsm: $('fGsm').value.trim(), eposta: $('fEposta').value.trim() };
   $('fOnek').value = S.firma.onek;
   $('fOnekMsg').textContent = depoYaz() ? 'Kaydedildi.' : '';
   firmaDegisti();
 };
 $('fKaydet').onclick = () => {
   if (!document.body.classList.contains('yonetici')) return;
-  S.firma = { yetkili: $('fYetkili').value.trim(), gsm: $('fGsm').value.trim(), eposta: $('fEposta').value.trim(), adres: $('fAdres').value.trim(), grup: $('fGrup').value.trim(),
+  S.firma = { adres: $('fAdres').value.trim(), grup: $('fGrup').value.trim(),
     onek: (S.firma || {}).onek || '', kdv: $('fKdv').value, ton: num($('fTon').value), tirFiyat: num($('fTirFiyat').value), tirKg: num($('fTirKg').value) || 27500, odeme: $('fOdeme').value, nakNot: $('fNakNot').value.trim() };
   $('fMsg').textContent = depoYaz() ? 'Kaydedildi.' : '';
   firmaDegisti();
@@ -1124,6 +1129,12 @@ function baslat(liste, kisi){
   const d = depoOku();
   if (d && Array.isArray(d.urunler)) S = { urunler: [], musteriler: [], teklifler: [], firma: {}, fiyatSurum: '', ...d };
   if (Array.isArray(liste)) S.urunler = liste;
+  // kişisel bilgi: ilk açılışta personel için kendi adı, yönetici için mevcut bilgileri; telefonda başka personel girerse sıfırlanır
+  const kimBu = kisi ? 'p:' + kisi : 'y';
+  if (!S.ben || S.ben.kim !== kimBu){
+    const f = { ...FIRMA, ...S.firma };
+    S.ben = kisi ? { kim: kimBu, yetkili: ust(kisi), gsm: '', eposta: '' } : { kim: kimBu, yetkili: f.yetkili, gsm: f.gsm, eposta: f.eposta };
+  }
   depoYaz();
   musteriListe(); durum();
   let t = null; try { t = JSON.parse(localStorage.getItem(KT)); } catch(e){}
