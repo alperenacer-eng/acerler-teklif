@@ -188,7 +188,7 @@ ol.adim li{margin:4px 0}
       <label class="chk" id="yuvarlaKutu"><input type="checkbox" id="tYuvarla" checked>Tam pakete yuvarla</label>
       <label class="chk w" id="farkKutu"><input type="checkbox" id="tFark" checked>Son tırda boş kalan tonajı "nakliye farkı" olarak ekle</label>
     </div>
-    <p class="note" id="adetNot" hidden>Ürünlerdeki turuncu "Adet" kutusuna müşterinin istediği adedi yaz. Adet girilmeyen ürün teklife girmez.<span id="sipNot"> <b>Sipariş adetli:</b> pakete yuvarlanmaz, hesap tam yazdığın adetle yapılır.</span></p>
+    <p class="note" id="adetNot" hidden>Ürünlerdeki turuncu "Adet" kutusuna müşterinin istediği adedi yaz. Adet girilmeyen ürün teklife girmez.<span id="sipNot"> <b>Sipariş adetli:</b> pakete yuvarlanmaz, hesap tam yazdığın adetle yapılır; son tırda boş kalan tonaj için nakliye farkı eklenmez.</span></p>
   </div>
   <div class="card">
     <div class="row" style="align-items:center;margin-bottom:4px"><h3 style="margin:0;flex:2 1 160px">Ürünler <span id="secSay" class="note"></span></h3><button id="hepsi" style="flex:1 1 90px;min-height:40px">Tümü</button><button id="hicbiri" style="flex:1 1 90px;min-height:40px">Hiçbiri</button></div>
@@ -452,7 +452,8 @@ function adetHesap(t){
   const dahil = r2(top('urunTutar'));
   const nak = tip === 'tir' ? r2(tirNak) : tip === 'kg' ? r2(top('nakTutar')) : 0;
   const bosKg = tir ? Math.max(0, tir * kap - kg) : 0;
-  const fark = tip === 'kg' && t.fark !== false ? r2(bosKg * fiyat) : 0;
+  // sipariş adetlide son tırda boş kalan tonaj için nakliye farkı alınmaz
+  const fark = tip === 'kg' && t.tur !== 'siparis' && t.fark !== false ? r2(bosKg * fiyat) : 0;
   return { sat, kat, kap, kg, adet, paket, haric, kdv: dahil - haric, dahil, tir, tip, fiyat, nak, fark, bosKg,
     genel: r2(dahil + nak + fark), doluluk: tir ? kg / (tir * kap) : 0 };
 }
@@ -511,7 +512,7 @@ function nakNotUyar(tur, tip){
   else if (!tirli && v === NAKNOT_TIR) $('tNakNot').value = fn;
 }
 const turBul = x => x.tur || (x.adetli ? 'adet' : x.nakliyeli !== false ? 'nak' : 'fab');
-// Sipariş adetli = adetli teklifin aynısı; tek fark pakete yuvarlama yok, yazılan adet esas alınır.
+// Sipariş adetli = adetli teklifin aynısı; farkları: pakete yuvarlama yok (yazılan adet esas) ve nakliye farkı yok.
 const turAd = t => t.tur === 'siparis' ? 'Sipariş adetli' : t.adetli ? 'Adetli' : t.nakliyeli ? 'Nakliyeli' : 'Fabrika teslim';
 function turAyarla(tur){
   if (tur === true) tur = 'nak'; else if (tur === false) tur = 'fab';
@@ -528,7 +529,7 @@ function turAyarla(tur){
   $('hepsi').hidden = $('hicbiri').hidden = ad;
   $('nakFiyatKutu').hidden = tip === 'yok';
   $('nakFiyatAd').textContent = (tip === 'kg' ? 'Kg başı' : 'Tır başı') + ' nakliye (₺, KDV dahil)';
-  $('farkKutu').hidden = tip !== 'kg'; $('tFark').checked = taslak.fark !== false;
+  $('farkKutu').hidden = tip !== 'kg' || sip; $('tFark').checked = taslak.fark !== false;
   $('tYuvarla').checked = taslak.yuvarla !== false;
   cizUrunSec(); taslakSakla();
 }
@@ -549,7 +550,7 @@ function formdanTeklif(){
     id: taslak.id, no: taslak.no || $('tNo').value, tarih: $('tTarih').value || bugun(),
     kime: $('mKime').value.trim(), ilgili: $('mIlgili').value.trim(), tel: $('mTel').value.trim(), sevk: $('mSevk').value.trim(),
     tur: taslak.tur, nakliyeli: taslak.nakliyeli, adetli: ad, ton: ad ? 0 : num($('tTon').value), kdv: num($('tKdv').value),
-    ...(ad ? { nakTip: $('tNakTip').value, nakFiyat: $('tNakTip').value === 'yok' ? 0 : num($('tNakFiyat').value), tirKg: num($('tTirKg').value) || 27500, yuvarla: taslak.tur !== 'siparis' && taslak.yuvarla !== false, fark: taslak.fark !== false } : {}),
+    ...(ad ? { nakTip: $('tNakTip').value, nakFiyat: $('tNakTip').value === 'yok' ? 0 : num($('tNakFiyat').value), tirKg: num($('tTirKg').value) || 27500, yuvarla: taslak.tur !== 'siparis' && taslak.yuvarla !== false, fark: taslak.tur !== 'siparis' && taslak.fark !== false } : {}),
     kalemler, odeme: $('tOdeme').value, nakNot: taslak.nakliyeli ? $('tNakNot').value.trim() : ''
   };
 }
