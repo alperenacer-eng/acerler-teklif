@@ -454,10 +454,14 @@ function adetHesap(t){
   const bosKg = tir ? Math.max(0, tir * kap - kg) : 0;
   // sipariş adetlide son tırda boş kalan tonaj için nakliye farkı alınmaz
   const fark = tip === 'kg' && t.tur !== 'siparis' && t.fark !== false ? r2(bosKg * fiyat) : 0;
-  return { sat, kat, kap, kg, adet, paket, haric, kdv: dahil - haric, dahil, tir, tip, fiyat, nak, fark, bosKg,
+  const sonTirKg = tir ? kg - (tir - 1) * kap : 0;
+  return { sat, kat, kap, kg, adet, paket, haric, kdv: dahil - haric, dahil, tir, tip, fiyat, nak, fark, bosKg, sonTirKg, siparis: t.tur === 'siparis',
     genel: r2(dahil + nak + fark), doluluk: tir ? kg / (tir * kap) : 0 };
 }
 const nakAciklama = h => h.tip === 'tir' ? h.tir + ' tır × ' + TL(h.fiyat) : h.tip === 'kg' ? 'adet ağırlığı × ' + TL3(h.fiyat) + '/kg, adet nakliyeleri toplamı' : '';
+// sipariş adetli: tır doluluğu bilgi olarak gösterilir, ücret eklenmez
+const sonTirYaz = h => '%' + Math.round(h.sonTirKg / h.kap * 100) + ' · ' + sayi.format(Math.round(h.sonTirKg)) + ' / ' + sayi.format(h.kap) + ' kg';
+const sonTirAciklama = h => 'boş kalan ' + sayi.format(h.kap - Math.round(h.sonTirKg)) + ' kg için nakliye farkı alınmaz';
 const farkAciklama = h => 'son tırda boş kalan ' + sayi.format(Math.round(h.bosKg)) + ' kg × ' + TL3(h.fiyat);
 const tonYaz = kg => new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 }).format(kg / 1000) + ' ton';
 
@@ -611,7 +615,8 @@ function adetOzetCiz(){
       <span>Ürün tutarı (KDV dahil)</span><span>${esc(TL(h.dahil))}</span>
       <span>Nakliye</span><span>Fabrika teslim</span>` : `<span>Ürün tutarı (KDV dahil)</span><span>${esc(TL(h.dahil))}</span>
       <span>Nakliye tutarı (KDV dahil)<br><small>${esc(nakAciklama(h))}</small></span><span>${h.fiyat ? esc(TL(h.nak)) : 'fiyat yazılmadı'}</span>
-      ${h.fark ? `<span>Nakliye farkı (KDV dahil)<br><small>${esc(farkAciklama(h))}</small></span><span>${esc(TL(h.fark))}</span>` : ''}`}
+      ${h.fark ? `<span>Nakliye farkı (KDV dahil)<br><small>${esc(farkAciklama(h))}</small></span><span>${esc(TL(h.fark))}</span>` : ''}
+      ${h.siparis && h.tir ? `<span>Son tır doluluğu<br><small>${esc(sonTirAciklama(h))}</small></span><span>${esc(sonTirYaz(h))}</span>` : ''}`}
       <span class="gt">GENEL TOPLAM (KDV dahil)</span><span class="gt">${esc(TL(h.genel))}</span>
     </div>`;
 }
@@ -900,6 +905,7 @@ function cizAdetli(ctx, t, img, minH){
   const sh = odeme.length ? 66 + odSat.reduce((a, l) => a + l.length * 25 + 10, 0) : 0;
   const tsat = nak
     ? [['Ürün tutarı (KDV dahil)', TL(h.dahil)], ['Nakliye tutarı (KDV dahil)', TL(h.nak), nakAciklama(h)]].concat(h.fark ? [['Nakliye farkı (KDV dahil)', TL(h.fark), farkAciklama(h)]] : [])
+      .concat(h.siparis && h.tir ? [['Son tır doluluğu', sonTirYaz(h), sonTirAciklama(h)]] : [])
     : [['Ürün toplamı (KDV hariç)', TL(h.haric)], ['KDV %' + sayi.format(num(t.kdv)), TL(h.kdv)], ['Ürün tutarı (KDV dahil)', TL(h.dahil)], ['Nakliye', 'Fabrika teslim']];
   const th = tsat.length * 46 + tsat.filter(x => x[2]).length * 20 + 30 + 84;
   if (odeme.length){
@@ -1134,6 +1140,7 @@ function waMetin(t){
     l.push('', 'Ürün tutarı KDV dahil: ' + TL(h.dahil), 'Toplam ağırlık: ' + tonYaz(h.kg) + ' · ' + h.tir + ' tır',
       nak ? 'Nakliye tutarı KDV dahil (' + nakAciklama(h) + '): ' + TL(h.nak) : 'Nakliye: fabrika teslim');
     if (h.fark) l.push('Nakliye farkı KDV dahil (' + farkAciklama(h) + '): ' + TL(h.fark));
+    if (h.siparis && h.tir && nak) l.push('Son tır doluluğu: ' + sonTirYaz(h) + ' (' + sonTirAciklama(h) + ')');
     l.push('GENEL TOPLAM (KDV ve nakliye dahil): ' + TL(h.genel), '');
     String(t.odeme||'').split('\n').map(s => s.trim().replace(/^-\s*/, '')).filter(Boolean).forEach(s => l.push('- ' + s));
     if (f.yetkili) l.push('', f.yetkili + (f.gsm ? ' · ' + f.gsm : ''));
