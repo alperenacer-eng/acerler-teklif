@@ -238,7 +238,7 @@ ol.adim li{margin:4px 0}
       <label>Paket adedi<input id="uPaket" inputmode="numeric"></label>
       <label>Fiyat (₺, KDV hariç fabrika teslim)<input id="uFiyat" inputmode="decimal"></label>
       <label>Sıra<input id="uSira" inputmode="numeric"></label>
-      <label class="w">Ürün sayfası linki (teklif PDF'inde "İncele")<input id="uLink" type="url" inputmode="url" autocomplete="off" placeholder="https://www.acerler.com/..."></label>
+      <label class="w">Ürün sayfası linki (teklif PDF'inde "İncele")<input id="uLink" type="url" inputmode="url" autocomplete="off" placeholder="Boş bırakılırsa acerlerbims.com'daki sayfası otomatik bulunur"></label>
     </div>
     <div style="height:10px"></div>
     <div class="row"><button id="uKaydet" class="pri">Kaydet</button><button id="uVazgec">Vazgeç</button></div>
@@ -271,7 +271,7 @@ ol.adim li{margin:4px 0}
       <label>Bir tır kaç kg alır<input id="fTirKg" inputmode="numeric"></label>
       <label class="w">Varsayılan ödeme şartları (her satır ayrı)<textarea id="fOdeme"></textarea></label>
       <label class="w">Varsayılan nakliye notu<input id="fNakNot" autocomplete="off"></label>
-      <label class="w">Web sitesi (ürünün kendi linki yoksa "İncele" buraya gider)<input id="fSite" type="url" inputmode="url" autocomplete="off" placeholder="https://www.acerler.com"></label>
+      <label class="w">Web sitesi (ürünün sayfası bulunamazsa "İncele" buraya gider)<input id="fSite" type="url" inputmode="url" autocomplete="off" placeholder="https://www.acerlerbims.com/urunler"></label>
       <label class="w" style="margin-top:6px"><b>Proforma fatura bilgileri</b></label>
       <label class="w">Firma ünvanı (tam)<input id="fUnvan" autocomplete="off" placeholder="Örn. ACERLER ... SAN. VE TİC. A.Ş."></label>
       <label>Vergi dairesi<input id="fVd" autocomplete="off"></label>
@@ -401,7 +401,7 @@ ol.adim li{margin:4px 0}
 const FIRMA = {
   yetkili: 'ALPEREN ACER', gsm: '533 711 46 46', eposta: 'alperenacer@acerler.com',
   adres: 'ADRES: NİĞDE YOLU 15.KM KAYMAKLI / NEVŞEHİR     TELEFON: 0384 251 20 77  FAX: 0384 251 20 76',
-  grup: 'BLOK ÜRÜNLER', onek: '', kdv: '20', ton: 1500, tirKg: 27500, tirFiyat: 0,
+  grup: 'BLOK ÜRÜNLER', site: 'https://www.acerlerbims.com/urunler', onek: '', kdv: '20', ton: 1500, tirKg: 27500, tirFiyat: 0,
   odeme: '-ÖDEME ŞEKLİ: (NAKLİYE ÖDEMELERİ) NAKİT KARŞI ÖDEME OLACAKTIR.\n-ÖDEME ŞEKLİ: KREDİ KARTI veya 30-60-90 gün vadeli çek\n-ÖDEME ŞEKLİ: MAKSİMUM ÇEKİM SÜRESİ 45 GÜNDÜR',
   nakNot: '(NAKLİYE FİYATI TON FİYATI KDV DAHİL SEVK TARİHİNDEKİ GÜNCEL FİYAT BAZ ALINACAKTIR.)'
 };
@@ -987,8 +987,24 @@ const telUri = tel => { let d = String(tel || '').replace(/\D/g, ''); if (!d) re
   if (d.startsWith('0')) d = d.slice(1); if (d.length === 10) d = '90' + d; return 'tel:+' + d; };
 const linkNorm = v => { v = String(v || '').trim(); if (!v) return ''; return /^https?:\/\//i.test(v) ? v : 'https://' + v.replace(/^\/+/, ''); };
 // ürün satırında "İncele ›" bağlantısı (PDF'te tıklanır); ürün linki yoksa firmanın web sitesi
+// acerlerbims.com ürün sayfaları: ürün adı (boşluk/noktalama yok sayılarak) → sayfa
+const SITE_URUN = (() => {
+  const m = {
+    'ac-bl85': ['ACBL85'], 'ac-blog-10g': ['ACBL10', 'ACBL10G'], 'ac-bl135-g': ['ACBL135', 'ACBL135G'], 'ac-bl15-g': ['ACBL15', 'ACBL15G'],
+    'ac-bl19-g': ['ACBL19', 'ACBL19G'], 'ac-bl19-a': ['ACBL19A'], 'ac-bl25g': ['ACBL25', 'ACBL25G'], 'ac-bl30-g': ['ACBL30', 'ACBL30G'],
+    'ac-bl10-sw': ['ACBL10SW'], 'ac-bl15-sw': ['ACBL15SW', 'ACBL15SW1'], 'ac-bl17-sw': ['ACBL17SW'], 'ac-bl19-sw': ['ACBL19SW'], 'ac-bl25-sw': ['ACBL25SW'],
+    'ac-bl19-d': ['ACBL19D', 'ACBL19DOLU'], 'ac-bl19-4g': ['ACBL194G'], 'ac-as-20': ['ACAS20'], 'ac-25': ['ACAS25'], 'ac-30-g': ['ACAS30', 'ACAS30G'],
+    'ac-32-g': ['ACAS32', 'ACAS32G'], 'ac-5-pl': ['AC5PL', '5LIKPLAKA', '5LIKBIMSPLAKA'], 'ac-6-pl': ['AC6PL', '6LIKPLAKA', '6LIKBIMSPLAKA'],
+    'ac-takoz': ['ACTAKOZ', '7714TAKOZ', 'ACTAKOZ7714', 'TAKOZ']
+  }, r = {};
+  Object.entries(m).forEach(([sayfa, adlar]) => adlar.forEach(a => r[a] = 'https://www.acerlerbims.com/urun/' + sayfa));
+  return r;
+})();
+const urunAnahtar = ad => String(ad || '').toLocaleUpperCase('tr').replace(/[İI]/g, 'I').replace(/Ş/g, 'S').replace(/Ğ/g, 'G').replace(/Ü/g, 'U').replace(/Ö/g, 'O').replace(/Ç/g, 'C').replace(/[^A-Z0-9]/g, '');
+// öncelik: ürüne elle girilen link → sitedeki ürün sayfası (addan) → firmanın web sitesi
+const urunLinki = k => linkNorm(k.link) || SITE_URUN[urunAnahtar(k.ad)] || linkNorm(firma().site) || FIRMA.site;
 function inceleCiz(ctx, k, xSag, yy){
-  const uri = linkNorm(k.link) || linkNorm(firma().site); if (!uri) return 0;
+  const uri = urunLinki(k); if (!uri) return 0;
   ctx.font = '700 13px ' + FONT; ctx.textAlign = 'right'; ctx.fillStyle = '#1d4ed8';
   const s = 'İncele ›', w = ctx.measureText(s).width; ctx.fillText(s, xSag, yy); ctx.fillRect(xSag - w, yy + 3, w, 1.2);
   if (LINKLER) LINKLER.push({ x: xSag - w - 10, y: yy - 20, w: w + 20, h: 30, uri });
