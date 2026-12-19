@@ -1053,7 +1053,7 @@ setTimeout(() => { if (!window.GIRIS_HAZIR) $('gYukMsg').textContent = 'Bağlana
 </script>
 <script type="module">
 /* ================= Giriş: Firebase Auth + Firestore =================
-   Yönetici: alperenacer@acerler.com (e-postası doğrulanmış olmalı).
+   Yönetici: alperenacer@acerler.com hesabı; yetki hesap kimliğine (UID) bağlı, e-posta doğrulaması gerekmez.
    Personel: yöneticinin eklediği kullanıcı adı + şifre; personel/{uid}.aktif == true ise girer.
    Fiyat listesi: ayar/fiyat belgesi. Kurallar Firestore'da; bu dosyadaki kontroller sadece görünüm içindir. */
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
@@ -1070,6 +1070,7 @@ const CFG = {
   appId: '1:864433122128:web:55cc3e84d123c2bd549a55'
 };
 const YONETICI = 'alperenacer@acerler.com';
+const YONETICI_UID = 'ydIsNUKQGQPNderfRXxPKT59M9i2';   // firestore.rules ile aynı olmalı
 const ALAN = 'personel.acerler-teklif.invalid';   // kullanıcı adı -> ad@ALAN (gerçek e-posta değil)
 
 const app = initializeApp(CFG), auth = getAuth(app), db = getFirestore(app);
@@ -1101,7 +1102,7 @@ function ekran(d, msg){                       // yukleniyor | giris | dogrula | 
   $('gMsg').textContent = msg || '';
   if (d === 'giris') kurGoster();
 }
-const kurGoster = () => { $('gKur').hidden = eposta($('gAd').value) !== YONETICI; };
+const kurGoster = () => { $('gKur').hidden = true; };   // yönetici hesabı açıldı; düğme artık gerekmiyor
 $('gAd').addEventListener('input', kurGoster);
 
 async function kontrol(u){
@@ -1109,8 +1110,7 @@ async function kontrol(u){
   ekran('yukleniyor');
   try {
     let kisi = '';
-    if (u.email === YONETICI){
-      if (!u.emailVerified){ ekran('dogrula'); return; }
+    if (u.uid === YONETICI_UID){
       rol = 'yonetici';
     } else {
       let p;
@@ -1161,7 +1161,7 @@ $('gKur').onclick = async () => {
   const sf = $('gSifre').value;
   if (sf.length < 6){ $('gMsg').textContent = 'Önce en az 6 karakterlik bir şifre yaz.'; return; }
   $('gKur').disabled = true;
-  try { const c = await createUserWithEmailAndPassword(auth, YONETICI, sf); await sendEmailVerification(c.user); $('gSifre').value = ''; }
+  try { await createUserWithEmailAndPassword(auth, YONETICI, sf); $('gSifre').value = ''; }
   catch(e){ $('gMsg').textContent = e.code === 'auth/email-already-in-use' ? 'Yönetici hesabı zaten var; şifrenle "Giriş yap"a bas.' : hata(e); }
   $('gKur').disabled = false;
 };
