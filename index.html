@@ -44,6 +44,7 @@ button,.btn{font:600 16px/1 inherit;font-family:inherit;min-height:44px;padding:
 .seg{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:12px}
 .seg button{border:0;border-radius:0;min-height:48px;padding:4px 3px;font-size:13px;line-height:1.2}
 .seg button[aria-pressed=true]{background:var(--navy);color:#fff}
+.seg.seg2b{grid-template-columns:1fr 1fr}
 .ur{display:grid;grid-template-columns:auto minmax(0,1fr) 108px;gap:6px 10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .ur:last-child{border-bottom:0}
 .ur input[type=checkbox]{width:26px;height:26px;min-height:0;margin:0;accent-color:var(--or)}
@@ -165,6 +166,12 @@ ol.adim li{margin:4px 0}
       <label>Telefon (WhatsApp için, teklife yazılmaz)<input id="mTel" type="tel" inputmode="tel" autocomplete="off" placeholder="05xx xxx xx xx"></label>
       <label class="w">Sevk yeri<input id="mSevk" autocomplete="off" placeholder="Örn. Nevşehir merkez şantiye"></label>
     </div>
+    <div class="g" id="proformaAlan" style="margin-top:10px" hidden>
+      <label class="w"><b>Proforma için alıcı bilgileri</b> <span class="note">(isteğe bağlı)</span></label>
+      <label class="w">Alıcı adresi<input id="mAdres" autocomplete="off"></label>
+      <label>Vergi dairesi<input id="mVd" autocomplete="off"></label>
+      <label>Vergi / TC no<input id="mVn" inputmode="numeric" autocomplete="off"></label>
+    </div>
   </div>
   <div class="card">
     <h3>Teklif</h3>
@@ -263,6 +270,12 @@ ol.adim li{margin:4px 0}
       <label>Bir tır kaç kg alır<input id="fTirKg" inputmode="numeric"></label>
       <label class="w">Varsayılan ödeme şartları (her satır ayrı)<textarea id="fOdeme"></textarea></label>
       <label class="w">Varsayılan nakliye notu<input id="fNakNot" autocomplete="off"></label>
+      <label class="w" style="margin-top:6px"><b>Proforma fatura bilgileri</b></label>
+      <label class="w">Firma ünvanı (tam)<input id="fUnvan" autocomplete="off" placeholder="Örn. ACERLER ... SAN. VE TİC. A.Ş."></label>
+      <label>Vergi dairesi<input id="fVd" autocomplete="off"></label>
+      <label>Vergi no<input id="fVn" inputmode="numeric" autocomplete="off"></label>
+      <label class="w">Banka bilgileri (her satır ayrı: banka, şube, IBAN)<textarea id="fBanka" placeholder="ZİRAAT BANKASI · NEVŞEHİR ŞB.&#10;IBAN: TR00 0000 0000 0000 0000 0000 00"></textarea></label>
+      <label>Proforma geçerlilik (gün)<input id="fGecerlilik" inputmode="numeric"></label>
     </div>
     <div style="height:10px"></div>
     <button id="fKaydet" class="pri yonetOnly" style="width:100%">Kaydet ve tüm personele gönder</button>
@@ -356,6 +369,10 @@ ol.adim li{margin:4px 0}
 <dialog id="onizle">
   <div class="dh"><b id="onBaslik">Teklif</b><button id="kapat">Kapat</button></div>
   <div class="db">
+    <div class="seg seg2b" id="onMod" hidden>
+      <button id="modTeklif" type="button" aria-pressed="true">Teklif</button>
+      <button id="modProforma" type="button" aria-pressed="false">Proforma fatura</button>
+    </div>
     <div class="row">
       <button id="pdfPaylas" class="pri">PDF gönder</button>
       <button id="pngPaylas" class="dark">Resim gönder</button>
@@ -529,6 +546,7 @@ function turAyarla(tur){
   $('tonKutu').hidden = $('tonNot').hidden = tur !== 'nak';
   $('nakNotKutu').hidden = !taslak.nakliyeli;
   $('adetKutu').hidden = $('adetNot').hidden = $('adetOzetKart').hidden = !ad;
+  $('proformaAlan').hidden = !ad;
   if (!ad) $('adetBar').hidden = true;
   $('hepsi').hidden = $('hicbiri').hidden = ad;
   $('nakFiyatKutu').hidden = tip === 'yok';
@@ -539,7 +557,7 @@ function turAyarla(tur){
 }
 function yeniTaslak(){
   taslak = { id: null, no: '', tur: 'nak', nakliyeli: true, adetli: false, yuvarla: true, fark: true, sec: {}, dokunuldu: false };
-  ['mKime','mIlgili','mTel','mSevk'].forEach(i => $(i).value = '');
+  ['mKime','mIlgili','mTel','mSevk','mAdres','mVd','mVn'].forEach(i => $(i).value = '');
   $('tTarih').value = bugun(); $('tNo').value = siradakiNo();
   $('yeniBaslik').textContent = 'Yeni teklif'; $('yeniMsg').textContent = '';
   varsayilanlar(); turAyarla('nak');
@@ -553,6 +571,7 @@ function formdanTeklif(){
   return {
     id: taslak.id, no: taslak.no || $('tNo').value, tarih: $('tTarih').value || bugun(),
     kime: $('mKime').value.trim(), ilgili: $('mIlgili').value.trim(), tel: $('mTel').value.trim(), sevk: $('mSevk').value.trim(),
+    aAdres: $('mAdres').value.trim(), aVd: $('mVd').value.trim(), aVn: $('mVn').value.trim(),
     tur: taslak.tur, nakliyeli: taslak.nakliyeli, adetli: ad, ton: ad ? 0 : num($('tTon').value), kdv: num($('tKdv').value),
     ...(ad ? { nakTip: $('tNakTip').value, nakFiyat: $('tNakTip').value === 'yok' ? 0 : num($('tNakFiyat').value), tirKg: num($('tTirKg').value) || 27500, yuvarla: taslak.tur !== 'siparis' && taslak.yuvarla !== false, fark: taslak.tur !== 'siparis' && taslak.fark !== false } : {}),
     kalemler, odeme: $('tOdeme').value, nakNot: taslak.nakliyeli ? $('tNakNot').value.trim() : ''
@@ -641,12 +660,15 @@ $('turSip').onclick = () => { taslak.dokunuldu = true; turAyarla('siparis'); };
 $('tNakTip').addEventListener('change', () => { taslak.dokunuldu = true; nakFiyatVarsayilan(); turAyarla(taslak.tur === 'siparis' ? 'siparis' : 'adet'); });
 $('tFark').addEventListener('change', () => { taslak.dokunuldu = true; taslak.fark = $('tFark').checked; ozetYenile(); taslakSakla(); });
 $('tYuvarla').addEventListener('change', () => { taslak.dokunuldu = true; taslak.yuvarla = $('tYuvarla').checked; ozetYenile(); taslakSakla(); });
-['mKime','mIlgili','mTel','mSevk','tTarih','tOdeme','tNakNot'].forEach(i => $(i).addEventListener('input', () => { taslak.dokunuldu = true; taslakSakla(); }));
+['mKime','mIlgili','mTel','mSevk','mAdres','mVd','mVn','tTarih','tOdeme','tNakNot'].forEach(i => $(i).addEventListener('input', () => { taslak.dokunuldu = true; taslakSakla(); }));
 $('mKime').addEventListener('change', () => {
   const m = S.musteriler.find(m => m.ad === $('mKime').value.trim()); if (!m) return;
   if (!$('mIlgili').value) $('mIlgili').value = m.ilgili || '';
   if (!$('mTel').value) $('mTel').value = m.tel || '';
   if (!$('mSevk').value) $('mSevk').value = m.sevk || '';
+  if (!$('mAdres').value) $('mAdres').value = m.adres || '';
+  if (!$('mVd').value) $('mVd').value = m.vd || '';
+  if (!$('mVn').value) $('mVn').value = m.vn || '';
   taslakSakla();
 });
 
@@ -662,7 +684,8 @@ $('olustur').onclick = async () => {
   S.teklifler = S.teklifler.filter(x => x.id !== kayit.id).concat(kayit);
   if (t.kime){   // müşteri adı zorunlu değil; yazıldıysa müşteri listesine kaydedilir
     const m = S.musteriler.find(m => m.ad.toLocaleLowerCase('tr') === t.kime.toLocaleLowerCase('tr'));
-    const yeni = { id: m?.id || uid(), ad: t.kime, ilgili: t.ilgili || m?.ilgili || '', tel: t.tel || m?.tel || '', sevk: t.sevk || m?.sevk || '' };
+    const yeni = { id: m?.id || uid(), ad: t.kime, ilgili: t.ilgili || m?.ilgili || '', tel: t.tel || m?.tel || '', sevk: t.sevk || m?.sevk || '',
+      adres: t.aAdres || m?.adres || '', vd: t.aVd || m?.vd || '', vn: t.aVn || m?.vn || '' };
     S.musteriler = S.musteriler.filter(x => x.id !== yeni.id).concat(yeni);
   }
   $('yeniMsg').textContent = depoYaz() ? 'Kaydedildi: ' + kayit.no : 'Teklif hazır ama kaydedilemedi.';
@@ -701,6 +724,7 @@ function forma(t, kopya){
   S.urunler.forEach(u => { const k = (t.kalemler||[]).find(k => k.ad === u.ad); sec[u.id] = { on: !!k, fiyat: sayi.format(k ? num(k.fiyat) : num(u.fiyat)), adet: k && k.adet ? sayi.format(k.adet) : '' }; });
   taslak = { id: kopya ? null : t.id, no: kopya ? '' : t.no, tur: turBul(t), nakliyeli: t.nakliyeli !== false, adetli: !!t.adetli, yuvarla: t.yuvarla !== false, fark: t.fark !== false, sec, dokunuldu: false };
   $('mKime').value = t.kime || ''; $('mIlgili').value = t.ilgili || ''; $('mTel').value = t.tel || ''; $('mSevk').value = t.sevk || '';
+  $('mAdres').value = t.aAdres || ''; $('mVd').value = t.aVd || ''; $('mVn').value = t.aVn || '';
   $('tTarih').value = kopya ? bugun() : (t.tarih || bugun()); $('tTon').value = t.ton ? sayi.format(t.ton) : ''; $('tKdv').value = String(t.kdv ?? 20);
   $('tOdeme').value = t.odeme || ''; $('tNakNot').value = t.nakNot || firma().nakNot || '';
   if (t.adetli){ const ton = t.nakTip === 'ton'; $('tNakTip').value = ton ? 'kg' : (t.nakTip || 'kg');
@@ -761,11 +785,12 @@ function doldurAyar(){
   const f = firma();
   $('fYetkili').value = f.yetkili; $('fGsm').value = f.gsm; $('fEposta').value = f.eposta; $('fAdres').value = f.adres; $('fGrup').value = f.grup; $('fOnek').value = f.onek || '';
   $('fKdv').value = f.kdv || '20'; $('fTon').value = f.ton ? sayi.format(num(f.ton)) : ''; $('fOdeme').value = f.odeme; $('fNakNot').value = f.nakNot;
+  $('fUnvan').value = f.unvan || ''; $('fVd').value = f.vd || ''; $('fVn').value = f.vn || ''; $('fBanka').value = f.banka || ''; $('fGecerlilik').value = num(f.gecerlilik) || 7;
   $('fTirFiyat').value = num(f.tirFiyat) ? sayi.format(num(f.tirFiyat)) : ''; $('fTirKg').value = sayi.format(num(f.tirKg) || 27500);
   const kilitli = !document.body.classList.contains('yonetici');
   document.querySelectorAll('.ortakAlan input, .ortakAlan select, .ortakAlan textarea').forEach(i => { i.disabled = kilitli; });
 }
-const ORTAK = ['adres','grup','kdv','ton','tirFiyat','tirKg','odeme','nakNot'];
+const ORTAK = ['adres','grup','kdv','ton','tirFiyat','tirKg','odeme','nakNot','unvan','vd','vn','banka','gecerlilik'];
 function firmaDegisti(){
   durum(); if (taslak && !taslak.no) $('tNo').value = siradakiNo();
   if (taslak && !taslak.dokunuldu) varsayilanlar();
@@ -789,7 +814,8 @@ $('fOnekKaydet').onclick = () => {
 $('fKaydet').onclick = () => {
   if (!document.body.classList.contains('yonetici')) return;
   S.firma = { adres: $('fAdres').value.trim(), grup: $('fGrup').value.trim(),
-    onek: (S.firma || {}).onek || '', kdv: $('fKdv').value, ton: num($('fTon').value), tirFiyat: num($('fTirFiyat').value), tirKg: num($('fTirKg').value) || 27500, odeme: $('fOdeme').value, nakNot: $('fNakNot').value.trim() };
+    onek: (S.firma || {}).onek || '', kdv: $('fKdv').value, ton: num($('fTon').value), tirFiyat: num($('fTirFiyat').value), tirKg: num($('fTirKg').value) || 27500, odeme: $('fOdeme').value, nakNot: $('fNakNot').value.trim(),
+    unvan: $('fUnvan').value.trim(), vd: $('fVd').value.trim(), vn: $('fVn').value.trim(), banka: $('fBanka').value.trim(), gecerlilik: num($('fGecerlilik').value) || 7 };
   $('fMsg').textContent = depoYaz() ? 'Kaydedildi.' : '';
   firmaDegisti();
   window.firmaYayinla?.();
@@ -963,7 +989,7 @@ function ynAraclar(ctx){
   return { F, yaz, kisalt };
 }
 // logo, başlık, teklif no/tarih, MÜŞTERİ ve HAZIRLAYAN kartları; çizimin devam edeceği y'yi döner
-function ustCiz(ctx, t, img, altBaslik){
+function ustCiz(ctx, t, img, altBaslik, o = {}){
   const { W, P, NAVY, OR, INK, MUTE, ACIK } = YN, IW = W - 2*P, f = firma();
   const { F, yaz, kisalt } = ynAraclar(ctx);
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, ctx.canvas.height); ctx.textBaseline = 'alphabetic';
@@ -972,13 +998,14 @@ function ustCiz(ctx, t, img, altBaslik){
   let y = 46;
   const [logo] = img || [];
   // sağ blok: başlık, açıklama, teklif no / tarih
-  F(800, 40); yaz('FİYAT TEKLİFİ', W - P, y + 40, 'right', NAVY);
+  F(800, 40); yaz(o.baslik || 'FİYAT TEKLİFİ', W - P, y + 40, 'right', NAVY);
   F(600, 16); yaz(altBaslik, W - P, y + 68, 'right', MUTE);
-  const hw = 214, hh2 = 56, hy = y + 88;
-  [[W - P - hw, 'TARİH', fmtD(parseD(t.tarih))], [W - P - 2 * hw - 10, 'TEKLİF NO', t.no]].forEach(([x, a, v]) => {
+  const kutular = o.kutular || [['TEKLİF NO', t.no], ['TARİH', fmtD(parseD(t.tarih))]];
+  const uc = kutular.length > 2, hw = uc ? 184 : 214, hh2 = 56, hy = y + 88;
+  kutular.slice().reverse().map(([a, v], i) => [W - P - (i + 1) * hw - i * 10, a, v]).forEach(([x, a, v]) => {
     yuvarlak(ctx, x, hy, hw, hh2, 10); ctx.strokeStyle = NAVY; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = NAVY; ctx.fillRect(x + 1, hy + 12, 5, hh2 - 24);
-    F(700, 12); yaz(a, x + 18, hy + 22, 'left', MUTE); F(800, 20); yaz(kisalt(v, hw - 30), x + 18, hy + 46, 'left', NAVY);
+    F(700, 12); yaz(a, x + 18, hy + 22, 'left', MUTE); F(800, uc ? 18 : 20); yaz(kisalt(v, hw - 26), x + 18, hy + 46, 'left', NAVY);
   });
   const blokH = hy + hh2 - y;
   // sol: logo, sağ bloğa göre dikeyde ortalı
@@ -1018,8 +1045,9 @@ function ustCiz(ctx, t, img, altBaslik){
     } };
   };
   const eposta = String(f.eposta || '').trim().toLocaleLowerCase('tr');
-  const k1 = kart(P, 'MÜŞTERİ', [['Firma', t.kime], ['İlgili kişi', t.ilgili], ['Sevk yeri', t.sevk]]);
-  const k2 = kart(P + kw + 16, 'HAZIRLAYAN', [['Yetkili', f.yetkili], ['Gsm', f.gsm, { link: telUri(f.gsm) }], ['E-posta', eposta, { kucuk: true, link: eposta ? 'mailto:' + eposta : '' }]]);
+  if (o.k2 === 'satici') o.k2 = [['Ünvan', f.unvan || 'ACERLER BİMS'], ['Vergi dairesi', f.vd], ['Vergi no', f.vn, { kucuk: true }], ['Yetkili', f.yetkili], ['Gsm', f.gsm, { link: telUri(f.gsm) }], ['E-posta', eposta, { kucuk: true, link: eposta ? 'mailto:' + eposta : '' }]];
+  const k1 = kart(P, o.k1Baslik || 'MÜŞTERİ', o.k1 || [['Firma', t.kime], ['İlgili kişi', t.ilgili], ['Sevk yeri', t.sevk]]);
+  const k2 = o.k2 ? kart(P + kw + 16, o.k2Baslik, o.k2) : kart(P + kw + 16, 'HAZIRLAYAN', [['Yetkili', f.yetkili], ['Gsm', f.gsm, { link: telUri(f.gsm) }], ['E-posta', eposta, { kucuk: true, link: eposta ? 'mailto:' + eposta : '' }]]);
   const KH = Math.max(k1.kh, k2.kh); k1.ciz(y, KH); k2.ciz(y, KH);
   return y + KH + 28;
 }
@@ -1119,6 +1147,113 @@ async function teklifCanvas(t){
   return c;
 }
 
+/* ---------- proforma fatura (adetli / sipariş adetli) ----------
+   Rakamlar teklifle aynı kaynaktan (adetHesap) gelir. Ürün satırları KDV hariç birim fiyatla yazılır;
+   nakliye ve nakliye farkı KDV dahil girildiği için KDV hariç payı ve KDV'si ayrıştırılır.
+   Ara toplam + KDV toplamı = teklifteki genel toplam (kuruşu kuruşuna). */
+function proformaHesap(t){
+  const h = adetHesap(t), kat = h.kat, kdvOran = num(t.kdv);
+  const satir = h.sat.map(s => ({ ad: s.ad, olcu: s.olcu, miktar: s.adet, birim: 'ADET', fiyat: s.E, kdv: kdvOran, tutar: s.haric }));
+  const ayir = (ad, dahil, acik) => { const har = r2(dahil / kat); return { ad, olcu: acik, miktar: 1, birim: 'HİZMET', fiyat: har, kdv: kdvOran, tutar: har, kdvT: r2(dahil - har) }; };
+  if (h.tip !== 'yok' && h.nak) satir.push(ayir('NAKLİYE BEDELİ', h.nak, nakAciklama(h)));
+  if (h.fark) satir.push(ayir('NAKLİYE FARKI', h.fark, farkAciklama(h)));
+  const urunHar = r2(h.haric), urunKdv = r2(h.dahil - urunHar);
+  const ara = r2(urunHar + satir.filter(x => x.kdvT !== undefined).reduce((a, x) => a + x.tutar, 0));
+  const kdvTop = r2(urunKdv + satir.filter(x => x.kdvT !== undefined).reduce((a, x) => a + x.kdvT, 0));
+  return { h, satir, ara, kdvTop, genel: r2(ara + kdvTop), kdvOran };
+}
+// tutarı yazıyla (Türk lirası / kuruş)
+function yaziyla(n){
+  const B = ['', 'BİR', 'İKİ', 'ÜÇ', 'DÖRT', 'BEŞ', 'ALTI', 'YEDİ', 'SEKİZ', 'DOKUZ'], O = ['', 'ON', 'YİRMİ', 'OTUZ', 'KIRK', 'ELLİ', 'ALTMIŞ', 'YETMİŞ', 'SEKSEN', 'DOKSAN'];
+  const uc = x => { const y = Math.floor(x / 100), o = Math.floor(x % 100 / 10), b = x % 10; return (y ? (y > 1 ? B[y] : '') + 'YÜZ' : '') + O[o] + B[b]; };
+  const sayi = x => { if (!x) return 'SIFIR'; const G = ['', 'BİN', 'MİLYON', 'MİLYAR']; let r = '', i = 0;
+    while (x > 0){ const p = x % 1000; if (p) r = (i === 1 && p === 1 ? '' : uc(p)) + G[i] + r; x = Math.floor(x / 1000); i++; } return r; };
+  const tl = Math.floor(n + 1e-9), kr = Math.round((n - tl) * 100);
+  return 'YALNIZ ' + sayi(tl) + ' TÜRK LİRASI' + (kr ? ' ' + sayi(kr) + ' KURUŞ' : '');
+}
+function cizProforma(ctx, t, img, minH){
+  const { W, P, NAVY, OR, INK, MUTE, ACIK, CIZ } = YN, IW = W - 2*P, f = firma(), ph = proformaHesap(t);
+  const { F, yaz, kisalt } = ynAraclar(ctx);
+  const gun = num(f.gecerlilik) || 7, gec = parseD(t.tarih); gec.setDate(gec.getDate() + gun);
+  let y = ustCiz(ctx, t, img, 'Teklif ' + t.no + ' esas alınmıştır', {
+    baslik: 'PROFORMA FATURA',
+    kutular: [['PROFORMA NO', 'PF-' + t.no], ['TARİH', fmtD(parseD(t.tarih))], ['GEÇERLİLİK', fmtD(gec)]],
+    k1Baslik: 'ALICI', k1: [['Ünvan', t.kime], ['Adres', t.aAdres], ['Vergi dairesi', t.aVd], ['Vergi / TC no', t.aVn, { kucuk: true }], ['İlgili kişi', t.ilgili], ['Sevk yeri', t.sevk]],
+    k2Baslik: 'SATICI', k2: 'satici'
+  });
+  // tablo
+  const kol = [['#',5,'c'],['ÜRÜN / HİZMET',33,'l'],['MİKTAR',11,'r'],['BİRİM',8,'c'],['BİRİM FİYAT (KDV HARİÇ)',15,'r'],['KDV %',7,'r'],['TUTAR (KDV HARİÇ)',21,'r']];
+  const top = kol.reduce((a, k) => a + k[1], 0);
+  let cx = P; const X = kol.map(k => { const w = IW * k[1] / top, o = { x: cx, w, al: k[2] }; cx += w; return o; });
+  F(800, 13); const bs = kol.map((k, i) => sar(ctx, k[0], X[i].w - 18));
+  const bh = Math.max(...bs.map(l => l.length)) * 17 + 26;
+  yuvarlak(ctx, P, y, IW, bh + 12, 14); ctx.fillStyle = NAVY; ctx.fill();
+  const hiza = (i, s, yy, renk) => { const x = X[i]; if (x.al === 'l') yaz(s, x.x + 14, yy, 'left', renk); else if (x.al === 'c') yaz(s, x.x + x.w / 2, yy, 'center', renk); else yaz(s, x.x + x.w - 12, yy, 'right', renk); };
+  kol.forEach((k, i) => bs[i].forEach((l, j) => hiza(i, l, y + (bh - bs[i].length * 17) / 2 + 16 + j * 17, '#fff')));
+  y += bh;
+  const rh = 64;
+  ph.satir.forEach((s, n) => {
+    ctx.fillStyle = n % 2 ? '#fff' : '#f8fafc'; ctx.fillRect(P, y, IW, rh);
+    ctx.fillStyle = CIZ; ctx.fillRect(P, y + rh - 1, IW, 1);
+    F(700, 17); hiza(0, String(n + 1), y + 38, MUTE);
+    F(800, 18); yaz(kisalt(s.ad, X[1].w - 24), X[1].x + 14, y + 28, 'left', INK);
+    F(500, 13); yaz(kisalt(s.olcu || '', X[1].w - 24), X[1].x + 14, y + 50, 'left', MUTE);
+    F(600, 18); hiza(2, sayi.format(s.miktar), y + 38, INK);
+    F(600, 15); hiza(3, s.birim, y + 38, MUTE);
+    F(600, 18); hiza(4, n2.format(s.fiyat), y + 38, INK);
+    F(600, 18); hiza(5, '%' + sayi.format(s.kdv), y + 38, INK);
+    F(800, 19); hiza(6, n2.format(s.tutar), y + 38, NAVY);
+    y += rh;
+  });
+  ctx.fillStyle = NAVY; ctx.fillRect(P, y, IW, 3); y += 28;
+  // sol: banka bilgileri; sağ: toplamlar
+  const tw = 500, sw = IW - tw - 20, tx = W - P - tw;
+  const banka = String(f.banka || '').split('\n').map(x => x.trim()).filter(Boolean);
+  F(600, 17); const bSat = banka.map(x => sar(ctx, x, sw - 48));
+  const bhh = banka.length ? 66 + bSat.reduce((a, l) => a + l.length * 25 + 6, 0) : 0;
+  const tsat = [['Ara toplam (KDV hariç)', TL(ph.ara)], ['KDV %' + sayi.format(ph.kdvOran), TL(ph.kdvTop)]];
+  const th = tsat.length * 46 + 30 + 84;
+  if (banka.length){
+    yuvarlak(ctx, P, y, sw, bhh, 16); ctx.strokeStyle = CIZ; ctx.lineWidth = 2; ctx.stroke();
+    F(800, 16); yaz('BANKA / ÖDEME BİLGİLERİ', P + 24, y + 40, 'left', OR);
+    let sy = y + 72; bSat.forEach(l => { F(600, 17); l.forEach((x, j) => yaz(x, P + 24, sy + j * 25, 'left', INK)); sy += l.length * 25 + 6; });
+  }
+  yuvarlak(ctx, tx, y, tw, th, 16); ctx.fillStyle = ACIK; ctx.fill();
+  let ty = y + 44;
+  tsat.forEach(([a, v]) => { F(600, 16); yaz(a, tx + 24, ty, 'left', MUTE); F(700, 20); yaz(v, tx + tw - 24, ty, 'right', INK);
+    ctx.fillStyle = CIZ; ctx.fillRect(tx + 24, ty + 16, tw - 48, 1); ty += 46; });
+  yuvarlak(ctx, tx + 12, ty - 10, tw - 24, 84, 14); ctx.fillStyle = OR; ctx.fill();
+  F(800, 15); yaz('GENEL TOPLAM (KDV DAHİL)', tx + 36, ty + 24, 'left', '#fff');
+  F(800, 34); yaz(TL(ph.genel), tx + tw - 36, ty + 62, 'right', '#fff');
+  y += Math.max(bhh, th) + 18;
+  // yazıyla
+  F(700, 16); const yz = sar(ctx, yaziyla(ph.genel), IW - 40);
+  yuvarlak(ctx, P, y, IW, yz.length * 24 + 28, 12); ctx.fillStyle = '#f8fafc'; ctx.fill();
+  yz.forEach((l, j) => yaz(l, P + 20, y + 36 + j * 24, 'left', NAVY)); y += yz.length * 24 + 28 + 20;
+  y = sartCiz(ctx, { odeme: t.odeme, nakNot: '' }, y);
+  // not + kaşe/imza
+  F(500, 15);
+  const notlar = ['Bu belge proforma faturadır; fatura yerine geçmez.', 'Fiyatlar ' + fmtD(gec) + ' tarihine kadar geçerlidir. Teslimatta resmi fatura düzenlenir.'];
+  notlar.forEach((l, j) => yaz(l, P, y + 18 + j * 22, 'left', MUTE));
+  const iw = 300, ix = W - P - iw;
+  ctx.setLineDash([8, 6]); ctx.strokeStyle = CIZ; ctx.lineWidth = 2; yuvarlak(ctx, ix, y, iw, 120, 12); ctx.stroke(); ctx.setLineDash([]);
+  F(700, 14); yaz('KAŞE / İMZA', ix + iw / 2, y + 26, 'center', MUTE);
+  F(700, 15); yaz(kisalt(ust(f.unvan || 'ACERLER BİMS'), iw - 24), ix + iw / 2, y + 108, 'center', NAVY);
+  y += 140;
+  return altCiz(ctx, y, minH);
+}
+async function proformaCanvas(t){
+  try { await Promise.all([400, 500, 700, 800].map(w => document.fonts.load(w + ' 20px Montserrat'))); } catch(e){}
+  const img = await resimler();
+  const olc = document.createElement('canvas'); olc.width = 1240; olc.height = 12000;
+  const H = Math.ceil(cizProforma(olc.getContext('2d'), t, img));
+  const c = document.createElement('canvas'); c.width = 1240; c.height = Math.max(H, 1754);
+  LINKLER = [];
+  cizProforma(c.getContext('2d'), t, img, c.height);
+  c.linkler = LINKLER; LINKLER = null;
+  return c;
+}
+
 /* ---------- PDF (tek sayfa, A4 genişliğinde; görselin aynısı) ---------- */
 function pdfYap(canvas){
   const b64 = canvas.toDataURL('image/jpeg', 0.92).split(',')[1];
@@ -1186,12 +1321,16 @@ function waMetin(t){
 
 /* ---------- önizleme ve paylaşım ---------- */
 const dosyaAdi = (t, uz) => ('Acerler-Teklif-' + t.no + '-' + (t.kime||'')).replace(/[^\p{L}\p{N}-]+/gu, '-').replace(/-+/g,'-').slice(0, 80).replace(/-+$/,'') + '.' + uz;
-async function onizle(t){
-  sonTeklif = t; sonPdf = sonPng = null; $('onMsg').textContent = 'Hazırlanıyor…'; $('onBaslik').textContent = 'Teklif ' + t.no;
+let onMod = 'teklif';
+async function onizle(t, mod){
+  onMod = t.adetli && mod === 'proforma' ? 'proforma' : 'teklif';
+  $('onMod').hidden = !t.adetli;
+  $('modTeklif').setAttribute('aria-pressed', onMod === 'teklif'); $('modProforma').setAttribute('aria-pressed', onMod === 'proforma');
+  sonTeklif = t; sonPdf = sonPng = null; $('onMsg').textContent = 'Hazırlanıyor…'; $('onBaslik').textContent = (onMod === 'proforma' ? 'Proforma PF-' : 'Teklif ') + t.no;
   $('pdfPaylas').disabled = $('pngPaylas').disabled = true;
   if (!$('onizle').open) $('onizle').showModal();
   $('onImg').removeAttribute('src');
-  sonCanvas = await teklifCanvas(t);
+  sonCanvas = onMod === 'proforma' ? await proformaCanvas(t) : await teklifCanvas(t);
   sonPdf = pdfYap(sonCanvas);
   sonPng = await new Promise(r => sonCanvas.toBlob(r, 'image/png'));
   $('onImg').src = URL.createObjectURL(sonPng);
@@ -1200,15 +1339,17 @@ async function onizle(t){
 }
 async function gonder(blob, uz){
   if (!blob) return;
-  const r = await paylas(blob, dosyaAdi(sonTeklif, uz));
+  const r = await paylas(blob, onMod === 'proforma' ? dosyaAdi(sonTeklif, uz).replace('Acerler-Teklif-', 'Acerler-Proforma-') : dosyaAdi(sonTeklif, uz));
   $('onMsg').textContent = r === 'indirildi' ? 'Dosya indirildi; İndirilenler\'den WhatsApp\'a paylaşabilirsin.' : r === 'vazgecildi' ? '' : 'Gönderildi.';
 }
 $('pdfPaylas').onclick = () => gonder(sonPdf, 'pdf');
 $('pngPaylas').onclick = () => gonder(sonPng, 'png');
 $('kapat').onclick = () => $('onizle').close();
+$('modTeklif').onclick = () => { if (onMod !== 'teklif' && sonTeklif) onizle(sonTeklif, 'teklif'); };
+$('modProforma').onclick = () => { if (onMod !== 'proforma' && sonTeklif) onizle(sonTeklif, 'proforma'); };
 
 /* ---------- yarım kalan formu sakla (uygulama kapanırsa geri gelsin) ---------- */
-const ALAN = ['mKime','mIlgili','mTel','mSevk','tTarih','tTon','tKdv','tOdeme','tNakNot','tNakTip','tNakFiyat','tTirKg'];
+const ALAN = ['mKime','mIlgili','mTel','mSevk','mAdres','mVd','mVn','tTarih','tTon','tKdv','tOdeme','tNakNot','tNakTip','tNakFiyat','tTirKg'];
 let tsZam;
 function taslakSakla(){
   clearTimeout(tsZam);
