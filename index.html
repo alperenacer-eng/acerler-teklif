@@ -652,7 +652,6 @@ $('mKime').addEventListener('change', () => {
 
 $('olustur').onclick = async () => {
   const t = formdanTeklif();
-  if (!t.kime){ $('yeniMsg').textContent = '"Kime" alanını doldur.'; $('mKime').focus(); return; }
   if (!t.kalemler.length){ $('yeniMsg').textContent = t.adetli ? 'En az bir ürüne adet yaz.' : 'En az bir ürün seç.'; return; }
   if (t.adetli && t.nakTip !== 'yok' && !t.nakFiyat){ $('yeniMsg').textContent = 'Nakliye fiyatını yaz ya da nakliyeyi "Yok" seç.'; $('tNakFiyat').focus(); return; }
   if (!t.adetli && t.nakliyeli && !t.ton){ $('yeniMsg').textContent = 'Nakliye ton fiyatını yaz ya da "Fabrika teslim"i seç.'; $('tTon').focus(); return; }
@@ -661,9 +660,11 @@ $('olustur').onclick = async () => {
   const kayit = { ...t, id: t.id || uid(), no: t.no || siradakiNo(), olusturma: eski?.olusturma || simdi, guncel: simdi };
   taslak.id = kayit.id; taslak.no = kayit.no; $('tNo').value = kayit.no;
   S.teklifler = S.teklifler.filter(x => x.id !== kayit.id).concat(kayit);
-  const m = S.musteriler.find(m => m.ad.toLocaleLowerCase('tr') === t.kime.toLocaleLowerCase('tr'));
-  const yeni = { id: m?.id || uid(), ad: t.kime, ilgili: t.ilgili || m?.ilgili || '', tel: t.tel || m?.tel || '', sevk: t.sevk || m?.sevk || '' };
-  S.musteriler = S.musteriler.filter(x => x.id !== yeni.id).concat(yeni);
+  if (t.kime){   // müşteri adı zorunlu değil; yazıldıysa müşteri listesine kaydedilir
+    const m = S.musteriler.find(m => m.ad.toLocaleLowerCase('tr') === t.kime.toLocaleLowerCase('tr'));
+    const yeni = { id: m?.id || uid(), ad: t.kime, ilgili: t.ilgili || m?.ilgili || '', tel: t.tel || m?.tel || '', sevk: t.sevk || m?.sevk || '' };
+    S.musteriler = S.musteriler.filter(x => x.id !== yeni.id).concat(yeni);
+  }
   $('yeniMsg').textContent = depoYaz() ? 'Kaydedildi: ' + kayit.no : 'Teklif hazır ama kaydedilemedi.';
   taslak.dokunuldu = false;
   musteriListe(); taslakSakla();
@@ -689,7 +690,7 @@ function cizTeklifler(){
   const l = S.teklifler.slice().sort((a,b) => String(b.guncel||'').localeCompare(String(a.guncel||'')))
     .filter(t => !q || [t.kime, t.sevk, t.no].some(x => String(x||'').toLocaleLowerCase('tr').includes(q)));
   $('teklifList').innerHTML = l.length ? l.map(t => `
-    <div class="it"><div class="h"><b>${esc(t.kime)}</b><span>${turAd(t)}</span></div>
+    <div class="it"><div class="h"><b>${esc(t.kime || 'Müşteri adı yok')}</b><span>${turAd(t)}</span></div>
       <div class="m">No ${esc(t.no)} · ${esc(fmtD(parseD(t.tarih)))} · ${(t.kalemler||[]).length} ürün${t.sevk ? ' · ' + esc(t.sevk) : ''}${t.adetli ? (h => ' · ' + h.tir + ' tır · ' + esc(TL(h.genel)))(adetHesap(t)) : t.nakliyeli ? ' · ton ' + esc(TL(t.ton)) : ''}</div>
       <div class="row"><button data-a="gor" data-id="${esc(t.id)}" class="pri">Gönder</button><button data-a="ac" data-id="${esc(t.id)}">Düzenle</button><button data-a="kop" data-id="${esc(t.id)}">Kopyala</button><button data-a="sil" data-id="${esc(t.id)}" class="del">Sil</button></div>
     </div>`).join('') : `<div class="empty">${S.teklifler.length ? 'Aramaya uyan teklif yok.' : 'Henüz teklif yok. "Yeni" sekmesinden ilk teklifini oluştur.'}</div>`;
@@ -1131,7 +1132,8 @@ function waNo(tel){
 }
 function waMetin(t){
   const f = firma();
-  const l = ['Sayın ' + t.kime + (t.ilgili ? ' / ' + t.ilgili : '') + ',', '', 'Acerler BİMS ' + t.no + ' numaralı fiyat teklifimiz (' + fmtD(parseD(t.tarih)) + ')' + (t.sevk ? ', sevk yeri: ' + t.sevk : '') + ':', ''];
+  const hitap = [t.kime, t.ilgili].filter(Boolean).join(' / ');
+  const l = [hitap ? 'Sayın ' + hitap + ',' : 'Merhaba,', '', 'Acerler BİMS ' + t.no + ' numaralı fiyat teklifimiz (' + fmtD(parseD(t.tarih)) + ')' + (t.sevk ? ', sevk yeri: ' + t.sevk : '') + ':', ''];
   if (t.adetli){
     const h = adetHesap(t);
     const nak = h.tip !== 'yok';
@@ -1154,7 +1156,7 @@ function waMetin(t){
 }
 
 /* ---------- önizleme ve paylaşım ---------- */
-const dosyaAdi = (t, uz) => ('Acerler-Teklif-' + t.no + '-' + (t.kime||'')).replace(/[^\p{L}\p{N}-]+/gu, '-').replace(/-+/g,'-').slice(0, 80) + '.' + uz;
+const dosyaAdi = (t, uz) => ('Acerler-Teklif-' + t.no + '-' + (t.kime||'')).replace(/[^\p{L}\p{N}-]+/gu, '-').replace(/-+/g,'-').slice(0, 80).replace(/-+$/,'') + '.' + uz;
 async function onizle(t){
   sonTeklif = t; sonPdf = sonPng = null; $('onMsg').textContent = 'Hazırlanıyor…'; $('onBaslik').textContent = 'Teklif ' + t.no;
   $('pdfPaylas').disabled = $('pngPaylas').disabled = true;
@@ -1439,7 +1441,6 @@ $('sFotoInput').addEventListener('change', async () => {
 $('sFotolar').addEventListener('click', e => { const b = e.target.closest('b[data-i]'); if (!b) return; sFotolar.splice(+b.dataset.i, 1); sFotoCiz(); });
 $('sGonder').onclick = async () => {
   const musteri = $('sMusteri').value.trim(), not = $('sNot').value.trim();
-  if (!musteri){ $('sMsg').textContent = 'Müşteri / şantiye adını yaz.'; return; }
   if (!sFotolar.length && !not){ $('sMsg').textContent = 'Fotoğraf çek ya da not yaz.'; return; }
   $('sGonder').disabled = true; $('sMsg').textContent = 'Konum alınıyor…';
   try {
@@ -1476,7 +1477,7 @@ function sListeCiz(){
       <div class="konum">${konumYaz(r)}</div>
       ${(r.foto || []).length ? `<div class="fotolar">${r.foto.map((f, i) => `<button class="f" data-id="${esc(r.id)}" data-i="${i}" aria-label="Fotoğrafı büyüt"><img src="${f}" alt=""></button>`).join('')}</div>` : ''}
       <div class="row"><button class="del" data-sil="${esc(r.id)}">Sil</button></div></div>` : `
-    <div class="it"><div class="h"><b>${esc(r.kime)}</b><span>${esc(zamanYaz(r.zaman))}</span></div>
+    <div class="it"><div class="h"><b>${esc(r.kime || 'Müşteri adı yok')}</b><span>${esc(zamanYaz(r.zaman))}</span></div>
       <div class="m">${esc(r.ad || r.kullanici)} · Teklif ${esc(r.no)}${r.guncelleme ? ' (düzeltme)' : ''} · ${esc(r.tur)} · ${esc(r.kalem)} ürün${r.genel != null ? ' · ' + esc(n2.format(r.genel)) + ' ₺' : ''}${r.sevk ? ' · ' + esc(r.sevk) : ''}</div>
       <div class="konum">${konumYaz(r)}</div>
       <div class="row"><button class="del" data-sil="${esc(r.id)}">Sil</button></div></div>`).join('')
