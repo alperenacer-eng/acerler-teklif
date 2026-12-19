@@ -250,13 +250,15 @@ ol.adim li{margin:4px 0}
     <p class="note persOnly">Bilgilendirme: Uygulama açıkken konumun birkaç dakikada bir; teklif oluşturduğunda ve saha bildirimi gönderdiğinde de o anki konumun ve saat yöneticiye kaydedilir.</p>
   </div>
   <div class="card">
-    <div class="g">
+    <h3>Firma bilgileri (teklifte çıkan)</h3>
+    <p class="note persOnly" style="margin:0 0 10px">Bu bilgileri yönetici belirler; tüm tekliflerde aynı çıkar. Değişiklik gerekiyorsa yöneticiye söyle.</p>
+    <p class="note yonetOnly" style="margin:0 0 10px">Burada kaydettiğin bilgiler tüm personelin teklif formuna anında gelir.</p>
+    <div class="g ortakAlan">
       <label>Yetkili<input id="fYetkili" autocomplete="off"></label>
       <label>Gsm<input id="fGsm" type="tel" autocomplete="off"></label>
       <label class="w">E-posta<input id="fEposta" type="email" autocomplete="off"></label>
       <label class="w">Alt satır (adres, telefon, faks)<input id="fAdres" autocomplete="off"></label>
       <label>Tablo başlığı<input id="fGrup" autocomplete="off"></label>
-      <label>Teklif no harfi (bu telefona özel)<input id="fOnek" autocomplete="off" maxlength="3" placeholder="Örn. A"></label>
       <label>Varsayılan KDV %<select id="fKdv"><option>20</option><option>10</option><option>1</option><option>0</option></select></label>
       <label>Varsayılan nakliye ton fiyatı (₺)<input id="fTon" inputmode="decimal"></label>
       <label>Varsayılan tır başı nakliye (₺)<input id="fTirFiyat" inputmode="decimal"></label>
@@ -265,8 +267,15 @@ ol.adim li{margin:4px 0}
       <label class="w">Varsayılan nakliye notu<input id="fNakNot" autocomplete="off"></label>
     </div>
     <div style="height:10px"></div>
-    <button id="fKaydet" class="pri" style="width:100%">Kaydet</button>
+    <button id="fKaydet" class="pri yonetOnly" style="width:100%">Kaydet ve tüm personele gönder</button>
     <p class="msg" id="fMsg"></p>
+  </div>
+  <div class="card">
+    <h3>Bu telefon</h3>
+    <div class="g"><label class="w">Teklif no harfi (bu telefona özel)<input id="fOnek" autocomplete="off" maxlength="3" placeholder="Örn. A"></label></div>
+    <div style="height:10px"></div>
+    <button id="fOnekKaydet" style="width:100%">Harfi kaydet</button>
+    <p class="msg" id="fOnekMsg"></p>
     <p class="note">Her telefona farklı bir harf ver (A, B, C…), teklif numaraları karışmasın: A-2026-001 gibi.</p>
   </div>
   <div class="card">
@@ -469,7 +478,7 @@ function sor(metin){
 }
 function uyar(t){ $('uyari').textContent = t || ''; $('uyari').hidden = !t; }
 function musteriListe(){ $('musteriList').innerHTML = S.musteriler.map(m => '<option value="'+esc(m.ad)+'">').join(''); }
-function durum(){ const f = firma(); $('durum').textContent = (f.yetkili || '') + (f.onek ? ' · ' + f.onek : ''); }
+function durum(){ const f = firma(); $('durum').textContent = (window.KISI_AD ? ust(window.KISI_AD) : (f.yetkili || '')) + (f.onek ? ' · ' + f.onek : ''); }
 
 function siradakiNo(){
   const yil = String(new Date().getFullYear()), on = ust(firma().onek).trim();
@@ -736,13 +745,36 @@ function doldurAyar(){
   $('fYetkili').value = f.yetkili; $('fGsm').value = f.gsm; $('fEposta').value = f.eposta; $('fAdres').value = f.adres; $('fGrup').value = f.grup; $('fOnek').value = f.onek || '';
   $('fKdv').value = f.kdv || '20'; $('fTon').value = f.ton ? sayi.format(num(f.ton)) : ''; $('fOdeme').value = f.odeme; $('fNakNot').value = f.nakNot;
   $('fTirFiyat').value = num(f.tirFiyat) ? sayi.format(num(f.tirFiyat)) : ''; $('fTirKg').value = sayi.format(num(f.tirKg) || 27500);
+  const kilitli = !document.body.classList.contains('yonetici');
+  document.querySelectorAll('.ortakAlan input, .ortakAlan select, .ortakAlan textarea').forEach(i => { i.disabled = kilitli; });
 }
-$('fKaydet').onclick = () => {
-  S.firma = { yetkili: $('fYetkili').value.trim(), gsm: $('fGsm').value.trim(), eposta: $('fEposta').value.trim(), adres: $('fAdres').value.trim(), grup: $('fGrup').value.trim(),
-    onek: ust($('fOnek').value).replace(/[^A-ZÇĞİÖŞÜ0-9]/g,''), kdv: $('fKdv').value, ton: num($('fTon').value), tirFiyat: num($('fTirFiyat').value), tirKg: num($('fTirKg').value) || 27500, odeme: $('fOdeme').value, nakNot: $('fNakNot').value.trim() };
-  $('fMsg').textContent = depoYaz() ? 'Kaydedildi.' : '';
+const ORTAK = ['yetkili','gsm','eposta','adres','grup','kdv','ton','tirFiyat','tirKg','odeme','nakNot'];
+function firmaDegisti(){
   durum(); if (taslak && !taslak.no) $('tNo').value = siradakiNo();
   if (taslak && !taslak.dokunuldu) varsayilanlar();
+}
+// sunucudaki ortak firma bilgisi gelince (girişte ve yönetici değiştirdikçe) uygulanır; harf telefona özel kalır
+function firmaUygula(ortak){
+  if (!ortak || typeof ortak !== 'object') return;
+  const yeni = { onek: (S.firma || {}).onek || '' };
+  ORTAK.forEach(k => { if (ortak[k] !== undefined) yeni[k] = ortak[k]; });
+  S.firma = yeni; depoYaz();
+  if (location.hash === '#ayarlar' && !document.body.classList.contains('yonetici')) doldurAyar();
+  firmaDegisti();
+}
+$('fOnekKaydet').onclick = () => {
+  S.firma = { ...(S.firma || {}), onek: ust($('fOnek').value).replace(/[^A-ZÇĞİÖŞÜ0-9]/g,'') };
+  $('fOnek').value = S.firma.onek;
+  $('fOnekMsg').textContent = depoYaz() ? 'Kaydedildi.' : '';
+  firmaDegisti();
+};
+$('fKaydet').onclick = () => {
+  if (!document.body.classList.contains('yonetici')) return;
+  S.firma = { yetkili: $('fYetkili').value.trim(), gsm: $('fGsm').value.trim(), eposta: $('fEposta').value.trim(), adres: $('fAdres').value.trim(), grup: $('fGrup').value.trim(),
+    onek: (S.firma || {}).onek || '', kdv: $('fKdv').value, ton: num($('fTon').value), tirFiyat: num($('fTirFiyat').value), tirKg: num($('fTirKg').value) || 27500, odeme: $('fOdeme').value, nakNot: $('fNakNot').value.trim() };
+  $('fMsg').textContent = depoYaz() ? 'Kaydedildi.' : '';
+  firmaDegisti();
+  window.firmaYayinla?.();
 };
 
 /* ---------- yedek ---------- */
@@ -1092,7 +1124,6 @@ function baslat(liste, kisi){
   const d = depoOku();
   if (d && Array.isArray(d.urunler)) S = { urunler: [], musteriler: [], teklifler: [], firma: {}, fiyatSurum: '', ...d };
   if (Array.isArray(liste)) S.urunler = liste;
-  if (kisi && !(S.firma && S.firma.yetkili)) S.firma = { ...(S.firma || {}), yetkili: ust(kisi) };
   depoYaz();
   musteriListe(); durum();
   let t = null; try { t = JSON.parse(localStorage.getItem(KT)); } catch(e){}
@@ -1111,6 +1142,8 @@ window.TEKLIF = {
   baslat,
   urunler: () => JSON.parse(JSON.stringify(S.urunler)),
   yerelFiyatVar: () => { const d = depoOku(); return !!(d && Array.isArray(d.urunler) && d.urunler.length); },
+  firmaUygula,
+  firmaOrtak: () => { const f = firma(), o = {}; ORTAK.forEach(k => { o[k] = f[k]; }); return o; },
   fiyatSil: () => { const d = depoOku(); if (d){ d.urunler = []; try { localStorage.setItem(K, JSON.stringify(d)); } catch(e){} } }
 };
 setTimeout(() => { if (!window.GIRIS_HAZIR) $('gYukMsg').textContent = 'Bağlanamadı. İnternet bağlantını kontrol edip sayfayı yenile.'; }, 15000);
@@ -1212,6 +1245,7 @@ async function kontrol(u){
       if (f.exists()) liste = Array.isArray(f.data().urunler) ? f.data().urunler : [];
     } catch(e){ if (e.code !== 'unavailable') throw e; }
     ac(liste, kisi);
+    firmaIzle();
     // sunucuda liste yoksa yöneticinin telefondaki listesi ilk liste olur
     if (rol === 'yonetici' && liste === null && T.urunler().length) fiyatYayinla();
   } catch(e){
@@ -1225,6 +1259,7 @@ function ac(liste, kisi){
   const u = auth.currentUser;
   $('hesapAd').textContent = rol === 'yonetici' ? 'Yönetici olarak girdin: ' + u.email
     : 'Personel olarak girdin' + (kisi ? ': ' + kisi : '') + ' (kullanıcı adı: ' + String(u.email || '').split('@')[0] + ')';
+  if (rol === 'personel' && kisi) window.KISI_AD = kisi;
   if (!acildi){ T.baslat(liste, rol === 'personel' ? kisi : ''); acildi = true; }
   ekran('acik');
   if (rol === 'personel') konumBaslat();
@@ -1459,6 +1494,22 @@ $('hSifreBtn').onclick = async () => {
 };
 
 /* ---------- fiyat listesi (yönetici) ---------- */
+/* Firma bilgileri (teklifte çıkan) ayar/firma belgesinde ortak tutulur; yönetici yazar, herkes canlı dinler. */
+let firmaDinle = null;
+function firmaIzle(){
+  if (firmaDinle) return;
+  firmaDinle = onSnapshot(doc(db, 'ayar', 'firma'), s => {
+    if (s.exists()) T.firmaUygula(s.data());
+    else if (rol === 'yonetici') window.firmaYayinla();   // ilk kez: yöneticinin telefondaki bilgisi ortak olur
+  }, e => console.warn('firma bilgisi okunamadı', e));
+}
+window.firmaYayinla = async () => {
+  if (rol !== 'yonetici') return;
+  try {
+    await setDoc(doc(db, 'ayar', 'firma'), { ...T.firmaOrtak(), guncelleme: serverTimestamp(), guncelleyen: auth.currentUser.email });
+    if ($('fMsg').textContent) $('fMsg').textContent = 'Kaydedildi · tüm personele gönderildi.';
+  } catch(e){ $('fMsg').textContent = 'Firma bilgisi sunucuya gönderilemedi: ' + hata(e); }
+};
 window.fiyatYayinla = async () => {
   if (rol !== 'yonetici') return;
   try {
