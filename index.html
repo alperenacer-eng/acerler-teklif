@@ -387,11 +387,20 @@ $('olustur').onclick = async () => {
   const yeni = { id: m?.id || uid(), ad: t.kime, ilgili: t.ilgili || m?.ilgili || '', tel: t.tel || m?.tel || '', sevk: t.sevk || m?.sevk || '' };
   S.musteriler = S.musteriler.filter(x => x.id !== yeni.id).concat(yeni);
   $('yeniMsg').textContent = depoYaz() ? 'Kaydedildi: ' + kayit.no : 'Teklif hazır ama kaydedilemedi.';
+  taslak.dokunuldu = false;
   musteriListe(); taslakSakla();
   $('yeniBaslik').textContent = 'Teklif ' + kayit.no;
   await onizle(kayit);
 };
-$('temizle').onclick = async () => { if (taslak.dokunuldu && !(await sor('Formdaki bilgiler silinsin ve yeni teklif açılsın mı?'))) return; yeniTaslak(); };
+async function yeniIste(){
+  if (taslak && taslak.dokunuldu && !(await sor('Kaydedilmemiş bilgiler silinsin ve yeni teklif açılsın mı?'))) return false;
+  yeniTaslak(); scrollTo(0, 0); return true;
+}
+$('temizle').onclick = yeniIste;
+document.querySelector('nav a[data-v=yeni]').addEventListener('click', async e => {
+  e.preventDefault();
+  if (await yeniIste()) location.hash = 'yeni';
+});
 
 /* ---------- teklif listesi ---------- */
 function cizTeklifler(){
@@ -408,7 +417,7 @@ $('ara').addEventListener('input', cizTeklifler);
 function forma(t, kopya){
   const sec = {};
   S.urunler.forEach(u => { const k = (t.kalemler||[]).find(k => k.ad === u.ad); sec[u.id] = { on: !!k, fiyat: sayi.format(k ? num(k.fiyat) : num(u.fiyat)) }; });
-  taslak = { id: kopya ? null : t.id, no: kopya ? '' : t.no, nakliyeli: t.nakliyeli !== false, sec, dokunuldu: true };
+  taslak = { id: kopya ? null : t.id, no: kopya ? '' : t.no, nakliyeli: t.nakliyeli !== false, sec, dokunuldu: false };
   $('mKime').value = t.kime || ''; $('mIlgili').value = t.ilgili || ''; $('mTel').value = t.tel || ''; $('mSevk').value = t.sevk || '';
   $('tTarih').value = kopya ? bugun() : (t.tarih || bugun()); $('tTon').value = t.ton ? sayi.format(t.ton) : ''; $('tKdv').value = String(t.kdv ?? 20);
   $('tOdeme').value = t.odeme || ''; $('tNakNot').value = t.nakNot || firma().nakNot || '';
