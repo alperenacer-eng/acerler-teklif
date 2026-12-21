@@ -1353,7 +1353,8 @@ function waMetin(t){
 }
 
 /* ---------- önizleme ve paylaşım ---------- */
-const dosyaAdi = (t, uz) => ('Acerler-Teklif-' + t.no + '-' + (t.kime||'')).replace(/[^\p{L}\p{N}-]+/gu, '-').replace(/-+/g,'-').slice(0, 80).replace(/-+$/,'') + '.' + uz;
+// dosya adı: AcerlerBims-Teklif-<sevk yeri>; sevk yeri yoksa müşteri adı, o da yoksa teklif no
+const dosyaAdi = (t, uz) => ('AcerlerBims-Teklif-' + ((t.sevk||'').trim() || (t.kime||'').trim() || t.no)).replace(/[^\p{L}\p{N}-]+/gu, '-').replace(/-+/g,'-').slice(0, 80).replace(/-+$/,'') + '.' + uz;
 let onMod = 'teklif';
 async function onizle(t, mod){
   onMod = t.adetli && mod === 'proforma' ? 'proforma' : 'teklif';
@@ -1372,7 +1373,7 @@ async function onizle(t, mod){
 }
 async function gonder(blob, uz){
   if (!blob) return;
-  const r = await paylas(blob, onMod === 'proforma' ? dosyaAdi(sonTeklif, uz).replace('Acerler-Teklif-', 'Acerler-Proforma-') : dosyaAdi(sonTeklif, uz));
+  const r = await paylas(blob, onMod === 'proforma' ? dosyaAdi(sonTeklif, uz).replace('AcerlerBims-Teklif-', 'AcerlerBims-Proforma-') : dosyaAdi(sonTeklif, uz));
   $('onMsg').textContent = r === 'indirildi' ? 'Dosya indirildi; İndirilenler\'den WhatsApp\'a paylaşabilirsin.' : r === 'vazgecildi' ? '' : 'Gönderildi.';
 }
 $('pdfPaylas').onclick = () => gonder(sonPdf, 'pdf');
