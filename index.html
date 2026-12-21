@@ -96,6 +96,7 @@ dialog::backdrop{background:rgba(2,6,23,.7)}
 .db img{width:100%;border-radius:8px;border:1px solid var(--line);background:#fff}
 .msg{min-height:20px;font-size:14px;color:var(--orInk);font-weight:600;margin:8px 0 0}
 body.kilit header,body.kilit main,body.kilit nav{display:none!important}
+#onizle .adGuncel{display:flex;gap:8px;align-items:flex-end;margin-bottom:10px}#onizle .adGuncel label{flex:1;margin:0}#onizle .adGuncel button{flex:0 0 auto}
 body:not(.yonetici) .yonetOnly,body:not(.personel) .persOnly{display:none!important}
 .giris{min-height:100dvh;display:grid;place-items:center;padding:24px 16px;background:linear-gradient(165deg,var(--navy) 0 40%,var(--bg) 40%)}
 .gk{width:min(420px,100%);background:#fff;border-radius:18px;padding:22px 20px;box-shadow:0 18px 40px rgba(15,23,42,.25);display:grid;gap:12px;border-top:5px solid var(--or)}
@@ -323,7 +324,6 @@ ol.adim li{margin:4px 0}
       <div style="height:12px"></div>
       <button id="sGonder" class="pri" style="width:100%">Gönder</button>
       <p class="msg" id="sMsg"></p>
-      <p class="note">Gönderirken bulunduğun konum ve saat de yöneticiye kaydedilir (konum izni girişte bir kez istenir).</p>
     </div>
   </div>
   <div class="yonetOnly">
@@ -374,6 +374,10 @@ ol.adim li{margin:4px 0}
     <div class="seg seg2b" id="onMod" hidden>
       <button id="modTeklif" type="button" aria-pressed="true">Teklif</button>
       <button id="modProforma" type="button" aria-pressed="false">Proforma fatura</button>
+    </div>
+    <div class="adGuncel">
+      <label>Müşteri adı<input id="onKime" autocomplete="off" list="musteriList" placeholder="Sonradan da yazabilirsin"></label>
+      <button id="onKimeBtn" type="button">Güncelle</button>
     </div>
     <div class="row">
       <button id="pdfPaylas" class="pri">PDF gönder</button>
@@ -1355,7 +1359,7 @@ async function onizle(t, mod){
   onMod = t.adetli && mod === 'proforma' ? 'proforma' : 'teklif';
   $('onMod').hidden = !t.adetli;
   $('modTeklif').setAttribute('aria-pressed', onMod === 'teklif'); $('modProforma').setAttribute('aria-pressed', onMod === 'proforma');
-  sonTeklif = t; sonPdf = sonPng = null; $('onMsg').textContent = 'Hazırlanıyor…'; $('onBaslik').textContent = (onMod === 'proforma' ? 'Proforma PF-' : 'Teklif ') + t.no;
+  sonTeklif = t; $('onKime').value = t.kime || ''; sonPdf = sonPng = null; $('onMsg').textContent = 'Hazırlanıyor…'; $('onBaslik').textContent = (onMod === 'proforma' ? 'Proforma PF-' : 'Teklif ') + t.no;
   $('pdfPaylas').disabled = $('pngPaylas').disabled = true;
   if (!$('onizle').open) $('onizle').showModal();
   $('onImg').removeAttribute('src');
@@ -1374,6 +1378,23 @@ async function gonder(blob, uz){
 $('pdfPaylas').onclick = () => gonder(sonPdf, 'pdf');
 $('pngPaylas').onclick = () => gonder(sonPng, 'png');
 $('kapat').onclick = () => $('onizle').close();
+// kaydedilmiş teklifin müşteri adını sonradan yaz/değiştir; görsel, PDF ve WhatsApp yazısı yeniden hazırlanır
+$('onKimeBtn').onclick = async () => {
+  const t = sonTeklif; if (!t) return;
+  const ad = $('onKime').value.trim();
+  if (ad === (t.kime || '')){ $('onMsg').textContent = 'Müşteri adı zaten bu.'; return; }
+  const kayit = { ...t, kime: ad, guncel: new Date().toISOString() };
+  S.teklifler = S.teklifler.map(x => x.id === kayit.id ? kayit : x);
+  if (ad && !S.musteriler.some(m => m.ad.toLocaleLowerCase('tr') === ad.toLocaleLowerCase('tr')))
+    S.musteriler = S.musteriler.concat({ id: uid(), ad, ilgili: t.ilgili || '', tel: t.tel || '', sevk: t.sevk || '', adres: t.aAdres || '', vd: t.aVd || '', vn: t.aVn || '' });
+  if (!depoYaz()){ $('onMsg').textContent = 'Kaydedilemedi.'; return; }
+  if (taslak && taslak.id === kayit.id){ $('mKime').value = ad; taslakSakla(); }
+  musteriListe(); cizTeklifler();
+  window.teklifKonumKaydet?.({ no: kayit.no, kime: ad, ilgili: kayit.ilgili || '', sevk: kayit.sevk || '',
+    tur: turAd(kayit), kalem: (kayit.kalemler || []).length, genel: kayit.adetli ? adetHesap(kayit).genel : null, guncelleme: true });
+  await onizle(kayit, onMod);
+  $('onMsg').textContent = 'Müşteri adı güncellendi.';
+};
 $('modTeklif').onclick = () => { if (onMod !== 'teklif' && sonTeklif) onizle(sonTeklif, 'teklif'); };
 $('modProforma').onclick = () => { if (onMod !== 'proforma' && sonTeklif) onizle(sonTeklif, 'proforma'); };
 
