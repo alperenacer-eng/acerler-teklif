@@ -1452,6 +1452,14 @@ const kAdi = v => String(v || '').trim().toLocaleLowerCase('tr')
   .replace(/ç/g,'c').replace(/ğ/g,'g').replace(/ı/g,'i').replace(/ö/g,'o').replace(/ş/g,'s').replace(/ü/g,'u')
   .replace(/\s+/g,'.').replace(/[^a-z0-9._-]/g,'');
 const eposta = v => String(v || '').includes('@') ? String(v).trim().toLowerCase() : kAdi(v) + '@' + ALAN;
+/* Kullanıcı adı rehberi (girisAdi/{kullanıcı adı} → { eposta }): yönetici bir personelin kullanıcı adını ya da şifresini
+   değiştirince arka planda yeni hesap açılır (ücretsiz pakette başkasının şifresi tarayıcıdan değiştirilemez);
+   rehber, girişte yazılan kullanıcı adını o yeni hesaba yönlendirir. Rehberde kaydı olmayan eski hesaplar ad@ALAN ile girer. */
+async function girisEposta(v){
+  if (String(v || '').includes('@')) return eposta(v);
+  try { const r = await getDoc(doc(db, 'girisAdi', kAdi(v))); if (r.exists() && r.data().eposta) return r.data().eposta; } catch(e){}
+  return eposta(v);
+}
 const HATA = {
   'auth/invalid-credential': 'Kullanıcı adı ya da şifre yanlış.', 'auth/wrong-password': 'Kullanıcı adı ya da şifre yanlış.',
   'auth/user-not-found': 'Kullanıcı adı ya da şifre yanlış.', 'auth/invalid-email': 'Kullanıcı adı geçersiz.',
@@ -1722,7 +1730,7 @@ $('gForm').addEventListener('submit', async () => {
   const ad = $('gAd').value.trim(), sf = $('gSifre').value;
   if (!ad){ $('gMsg').textContent = 'Kullanıcı adını yaz.'; return; }
   $('gGir').disabled = true; $('gMsg').textContent = 'Giriş yapılıyor…';
-  try { await signInWithEmailAndPassword(auth, eposta(ad), sf); $('gSifre').value = ''; }
+  try { await signInWithEmailAndPassword(auth, await girisEposta(ad), sf); $('gSifre').value = ''; }
   catch(e){
     $('gMsg').textContent = hata(e) + (eposta(ad) === YONETICI && e.code === 'auth/invalid-credential' ? ' İlk kez giriyorsan "Yönetici hesabını ilk kez oluştur" düğmesine bas.' : '');
   }
@@ -1790,20 +1798,33 @@ window.fiyatYayinla = async () => {
 };
 
 /* ---------- personel (yönetici) ---------- */
+let pKayit = [];
 window.personelCiz = async () => {
   if (rol !== 'yonetici') return;
   const l = $('pList');
   try {
     const q = await getDocs(collection(db, 'personel'));
-    const a = q.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => (y.aktif === true) - (x.aktif === true) || String(x.ad).localeCompare(String(y.ad), 'tr'));
+    const a = q.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => !p.yerine).sort((x, y) => (y.aktif === true) - (x.aktif === true) || String(x.ad).localeCompare(String(y.ad), 'tr'));
+    pKayit = a;
     l.innerHTML = a.length ? a.map(p => `
       <div class="it"><div class="h"><b>${esc(p.ad)}</b><span>${p.aktif ? 'Aktif' : 'Erişimi kapalı'}</span></div>
         <div class="m">Kullanıcı adı: <b>${esc(p.kullanici)}</b></div>
-        <div class="row"><button data-id="${esc(p.id)}" data-ac="${p.aktif ? '0' : '1'}"${p.aktif ? ' class="del"' : ''}>${p.aktif ? 'Erişimi kapat' : 'Erişimi tekrar aç'}</button></div></div>`).join('')
+        <div class="row">${p.aktif ? `<button data-duz="${esc(p.id)}">Düzenle</button>` : ''}<button data-id="${esc(p.id)}" data-ac="${p.aktif ? '0' : '1'}"${p.aktif ? ' class="del"' : ''}>${p.aktif ? 'Erişimi kapat' : 'Erişimi tekrar aç'}</button></div>
+        <div class="g pduz" data-form="${esc(p.id)}" hidden style="margin-top:10px">
+          <label class="w">Ad soyad<input data-f="ad" value="${esc(p.ad)}" autocomplete="off"></label>
+          <label>Kullanıcı adı<input data-f="k" value="${esc(p.kullanici)}" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          <label>Yeni şifre (değişmeyecekse boş)<input data-f="sf" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          <div class="row w"><button class="pri" data-kaydet="${esc(p.id)}">Kaydet</button><button data-vazgec="${esc(p.id)}">Vazgeç</button></div>
+          <p class="note w">Kullanıcı adı ya da şifre değişirse personel o an oturumdan atılır ve yeni bilgilerle girer.</p>
+        </div></div>`).join('')
       : '<div class="empty">Henüz personel yok.</div>';
   } catch(e){ l.innerHTML = '<div class="empty">' + esc(hata(e)) + '</div>'; }
 };
 $('pList').addEventListener('click', async e => {
+  const d = e.target.closest('button[data-duz],button[data-vazgec]');
+  if (d){ const id = d.dataset.duz || d.dataset.vazgec, f = $('pList').querySelector(`[data-form="${CSS.escape(id)}"]`); if (f) f.hidden = !!d.dataset.vazgec; return; }
+  const kb = e.target.closest('button[data-kaydet]');
+  if (kb){ await personelDuzenle(kb); return; }
   const b = e.target.closest('button[data-id]'); if (!b) return;
   b.disabled = true;
   try { await updateDoc(doc(db, 'personel', b.dataset.id), { aktif: b.dataset.ac === '1' }); }
@@ -1811,6 +1832,38 @@ $('pList').addEventListener('click', async e => {
   window.personelCiz();
 });
 let ekAuth = null;   // personel hesabı açarken yöneticinin oturumu kapanmasın diye ayrı oturum
+const ekOturum = () => (ekAuth ||= initializeAuth(initializeApp(CFG, 'personel-ekle'), { persistence: inMemoryPersistence }));
+const kullaniciVar = (k, haric) => pKayit.some(p => p.aktif && p.kullanici === k && p.id !== haric);
+async function personelDuzenle(btn){
+  const id = btn.dataset.kaydet, f = $('pList').querySelector(`[data-form="${CSS.escape(id)}"]`), eski = pKayit.find(p => p.id === id);
+  if (!f || !eski) return;
+  const ad = f.querySelector('[data-f="ad"]').value.trim(), k = kAdi(f.querySelector('[data-f="k"]').value), sf = f.querySelector('[data-f="sf"]').value;
+  const msg = t => { $('pMsg').textContent = t; $('pMsg').scrollIntoView({ block: 'center' }); };
+  if (!ad) return msg('Ad soyad boş olamaz.');
+  if (k.length < 3) return msg('Kullanıcı adı en az 3 harf olmalı (harf, rakam, nokta).');
+  const hesapDegisir = k !== eski.kullanici || sf.length > 0;
+  if (hesapDegisir && sf.length < 6) return msg('Kullanıcı adı değişiyorsa yeni şifre de yaz (en az 6 karakter).');
+  if (k !== eski.kullanici && kullaniciVar(k, id)) return msg('Bu kullanıcı adı başka bir personelde kullanılıyor.');
+  btn.disabled = true;
+  try {
+    if (!hesapDegisir){
+      await updateDoc(doc(db, 'personel', id), { ad });
+      msg('Kaydedildi: ' + ad);
+    } else {
+      msg('Kaydediliyor…');
+      // yeni hesap (benzersiz iç adres), sonra rehber ve kayıtlar; eski hesap kapanır ve anında oturumdan atılır
+      const ic = k + '.' + Date.now().toString(36) + '@' + ALAN;
+      const c = await createUserWithEmailAndPassword(ekOturum(), ic, sf);
+      await signOut(ekOturum());
+      await setDoc(doc(db, 'personel', c.user.uid), { ad, kullanici: k, aktif: true, olusturma: serverTimestamp(), onceki: id });
+      await setDoc(doc(db, 'girisAdi', k), { eposta: ic, uid: c.user.uid, guncelleme: serverTimestamp() });
+      if (k !== eski.kullanici){ try { const r = await getDoc(doc(db, 'girisAdi', eski.kullanici)); if (r.exists() && r.data().uid === id) await deleteDoc(doc(db, 'girisAdi', eski.kullanici)); } catch(e){} }
+      await updateDoc(doc(db, 'personel', id), { aktif: false, yerine: c.user.uid });
+      msg('Kaydedildi. Yeni giriş bilgileri: kullanıcı adı ' + k + ' · şifre ' + sf + ' (personele ilet)');
+    }
+    window.personelCiz();
+  } catch(e){ msg(hata(e)); btn.disabled = false; }
+}
 $('pEkle').onclick = async () => {
   const ad = $('pAd').value.trim(), k = kAdi($('pKullanici').value), sf = $('pSifre').value;
   if (!ad){ $('pMsg').textContent = 'Ad soyad yaz.'; return; }
@@ -1818,10 +1871,12 @@ $('pEkle').onclick = async () => {
   if (sf.length < 6){ $('pMsg').textContent = 'Şifre en az 6 karakter olmalı.'; return; }
   $('pEkle').disabled = true; $('pMsg').textContent = 'Ekleniyor…';
   try {
-    ekAuth ||= initializeAuth(initializeApp(CFG, 'personel-ekle'), { persistence: inMemoryPersistence });
-    const c = await createUserWithEmailAndPassword(ekAuth, k + '@' + ALAN, sf);
+    if (kullaniciVar(k)){ $('pMsg').textContent = 'Bu kullanıcı adı başka bir personelde kullanılıyor.'; $('pEkle').disabled = false; return; }
+    const ic = k + '.' + Date.now().toString(36) + '@' + ALAN;
+    const c = await createUserWithEmailAndPassword(ekOturum(), ic, sf);
+    await signOut(ekOturum());
     await setDoc(doc(db, 'personel', c.user.uid), { ad, kullanici: k, aktif: true, olusturma: serverTimestamp() });
-    await signOut(ekAuth);
+    await setDoc(doc(db, 'girisAdi', k), { eposta: ic, uid: c.user.uid, guncelleme: serverTimestamp() });
     $('pMsg').textContent = 'Eklendi. Kullanıcı adı: ' + k + ' · Şifre: ' + sf + ' (personele ilet)';
     ['pAd','pKullanici','pSifre'].forEach(i => $(i).value = '');
     window.personelCiz();
