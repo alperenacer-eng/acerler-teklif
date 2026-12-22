@@ -1170,7 +1170,7 @@ function cizTeklif(ctx, t, img, minH){
     tirCiz(ctx, P + 28, y + 30, 30, OR);
     F(700, 15); yaz('NAKLİYE TON FİYATI (KDV DAHİL)', P + 120, y + 40, 'left', '#c7c9e8');
     F(500, 14); yaz('Nakliye bedeli ürün ağırlığına göre paket fiyatına eklenmiştir.', P + 120, y + 66, 'left', '#c7c9e8');
-    F(800, 34); yaz(TL(t.ton), W - P - 28, y + 60, 'right', '#fff');
+    F(800, 34); yaz(n2.format(t.ton || 0), W - P - 28, y + 60, 'right', '#fff');
   } else {
     F(700, 15); yaz('TESLİM ŞEKLİ', P + 28, y + 40, 'left', MUTE);
     F(800, 26); yaz('FABRİKA TESLİM', P + 28, y + 72, 'left', NAVY);
@@ -1360,7 +1360,7 @@ function waMetin(t){
     return l.join('\n');
   }
   t.kalemler.forEach(k => { const h = satirHesap(k, t); l.push('• ' + k.ad + ' (' + k.olcu + '): ' + (t.nakliyeli ? TL(h.I) + ' KDV ve nakliye dahil' : TL(h.F) + ' KDV dahil fabrika teslim')); });
-  l.push('', 'Fiyatlar adet fiyatıdır.' + (t.nakliyeli ? ' Nakliye ton fiyatı ' + TL(t.ton) + ' (KDV dahil).' : ''));
+  l.push('', 'Fiyatlar adet fiyatıdır.' + (t.nakliyeli ? ' Nakliye ton fiyatı ' + n2.format(t.ton || 0) + ' (KDV dahil).' : ''));
   String(t.odeme||'').split('\n').map(s => s.trim().replace(/^-\s*/, '')).filter(Boolean).forEach(s => l.push('- ' + s));
   if (f.yetkili) l.push('', f.yetkili + (f.gsm ? ' · ' + f.gsm : ''));
   return l.join('\n');
