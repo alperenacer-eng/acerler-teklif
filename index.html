@@ -417,7 +417,19 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const n2 = new Intl.NumberFormat('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const sayi = new Intl.NumberFormat('tr-TR',{maximumFractionDigits:3});
 const TL = n => n2.format(n || 0) + ' ₺';
-const num = s => { if (typeof s === 'number') return s; s = String(s ?? '').replace(/\s|₺/g,''); if (!s) return 0; if (s.includes(',')) s = s.replace(/\./g,'').replace(',','.'); else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g,''); const n = parseFloat(s); return isFinite(n) ? n : 0; };
+const num = s => { if (typeof s === 'number') return s; s = String(s ?? '').replace(/\s|₺/g,''); if (!s) return 0; if (s.includes(',') && s.lastIndexOf('.') > s.lastIndexOf(',')) s = s.replace(/,/g,''); else if (s.includes(',')) s = s.replace(/\./g,'').replace(',','.'); else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g,''); const n = parseFloat(s); return isFinite(n) ? n : 0; };
+// Elle yazılan alanlarda nokta ile virgül AYNI okunur; tek ayraç + 3 hane belirsiz olduğu için alanın türüne göre karar verilir.
+const tekUc = v => /^\d+[.,]\d{3}$/.test(String(v ?? '').replace(/\s|₺/g,''));
+// adet, kg, tır fiyatı: 1.500 = 1,500 = 1500
+const numBin = v => typeof v === 'number' ? v : tekUc(v) ? num(String(v).replace(/[.,]/g,'')) : num(v);
+// ton fiyatı: 1.500 = 1,500 = 1500; kilo fiyatı gibi yazılırsa (0,75 / 0.750 / 1,5) tona çevrilir
+const numTon = v => { if (typeof v === 'number') return v; const n = numBin(v); return /[.,]/.test(String(v ?? '')) && n > 0 && n < 10 ? Math.round(n * 1e6) / 1e3 : n; };
+// kilo fiyatı: 1.100 = 1,100 = 1,1
+const numKg = v => typeof v !== 'number' && tekUc(v) ? parseFloat(String(v).replace(/\s|₺/g,'').replace(',','.')) : num(v);
+// ürün fiyatı: 8.500 = 8,500; binlik mi kuruş mu olduğuna ürünün liste fiyatına yakınlığıyla karar verilir
+const numFiyat = (v, liste) => { if (typeof v === 'number' || !tekUc(v) || !(num(liste) > 0)) return num(v);
+  const a = numKg(v), b = numBin(v), uzak = x => x > 0 ? Math.abs(Math.log(x / num(liste))) : Infinity; return uzak(b) < uzak(a) ? b : a; };
+const fiyatYaz = n => new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3, useGrouping: false }).format(num(n));
 const bugun = () => { const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
 const parseD = s => { const [y,m,d] = String(s||'').split('-').map(Number); return y ? new Date(y, m-1, d) : new Date(); };
 const fmtD = d => String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+'.'+d.getFullYear();
@@ -569,17 +581,17 @@ function yeniTaslak(){
   varsayilanlar(); turAyarla('nak');
   try { localStorage.removeItem(KT); } catch(e){}
 }
-const secim = u => taslak.sec[u.id] || (taslak.sec[u.id] = { on: true, fiyat: sayi.format(num(u.fiyat)), adet: '' });
+const secim = u => taslak.sec[u.id] || (taslak.sec[u.id] = { on: true, fiyat: fiyatYaz(u.fiyat), adet: '' });
 function formdanTeklif(){
   const ad = !!taslak.adetli;
-  const kalemler = siraliUrunler().filter(u => ad ? num(secim(u).adet) > 0 : secim(u).on)
-    .map(u => ({ ad: u.ad, olcu: u.olcu || '', link: u.link || '', agirlik: num(u.agirlik), paket: num(u.paket), fiyat: num(secim(u).fiyat), ...(ad ? { adet: num(secim(u).adet) } : {}) }));
+  const kalemler = siraliUrunler().filter(u => ad ? numBin(secim(u).adet) > 0 : secim(u).on)
+    .map(u => ({ ad: u.ad, olcu: u.olcu || '', link: u.link || '', agirlik: num(u.agirlik), paket: num(u.paket), fiyat: numFiyat(secim(u).fiyat, u.fiyat), ...(ad ? { adet: numBin(secim(u).adet) } : {}) }));
   return {
     id: taslak.id, no: taslak.no || $('tNo').value, tarih: $('tTarih').value || bugun(),
     kime: $('mKime').value.trim(), ilgili: $('mIlgili').value.trim(), tel: $('mTel').value.trim(), sevk: $('mSevk').value.trim(),
     aAdres: $('mAdres').value.trim(), aVd: $('mVd').value.trim(), aVn: $('mVn').value.trim(),
-    tur: taslak.tur, nakliyeli: taslak.nakliyeli, adetli: ad, ton: ad ? 0 : num($('tTon').value), kdv: num($('tKdv').value),
-    ...(ad ? { nakTip: $('tNakTip').value, nakFiyat: $('tNakTip').value === 'yok' ? 0 : num($('tNakFiyat').value), tirKg: num($('tTirKg').value) || 27500, yuvarla: taslak.tur !== 'siparis' && taslak.yuvarla !== false, fark: taslak.tur !== 'siparis' && taslak.fark !== false } : {}),
+    tur: taslak.tur, nakliyeli: taslak.nakliyeli, adetli: ad, ton: ad ? 0 : numTon($('tTon').value), kdv: num($('tKdv').value),
+    ...(ad ? { nakTip: $('tNakTip').value, nakFiyat: $('tNakTip').value === 'yok' ? 0 : ($('tNakTip').value === 'kg' ? numKg : numBin)($('tNakFiyat').value), tirKg: numBin($('tTirKg').value) || 27500, yuvarla: taslak.tur !== 'siparis' && taslak.yuvarla !== false, fark: taslak.tur !== 'siparis' && taslak.fark !== false } : {}),
     kalemler, odeme: $('tOdeme').value, nakNot: taslak.nakliyeli ? $('tNakNot').value.trim() : ''
   };
 }
@@ -588,7 +600,7 @@ function cizUrunSec(){
   const l = siraliUrunler();
   if (!l.length){ $('urunSec').innerHTML = '<div class="empty">Ürün listesi boş. "Ürünler" sekmesinden ürün ekle.</div>'; $('secSay').textContent = ''; return; }
   $('urunSec').innerHTML = l.map(u => { const s = secim(u); return taslak.adetli ? `
-    <div class="ur ad${num(s.adet) > 0 ? '' : ' bos'}" data-id="${esc(u.id)}">
+    <div class="ur ad${numBin(s.adet) > 0 ? '' : ' bos'}" data-id="${esc(u.id)}">
       <div><b>${esc(u.ad)}</b><span class="m">${esc(u.olcu)} · ${esc(sayi.format(num(u.agirlik)))} kg · ${esc(sayi.format(num(u.paket)))} adet/paket</span></div>
       <label class="f"><span class="m">Adet</span><input id="ua-${esc(u.id)}" data-k="adet" inputmode="numeric" placeholder="0" value="${esc(s.adet)}"></label>
       <label class="f"><span class="m">KDV hariç ₺</span><input id="uf-${esc(u.id)}" inputmode="decimal" value="${esc(s.fiyat)}"></label>
@@ -605,7 +617,7 @@ function cizUrunSec(){
 function satirOzet(u){
   const el = $('uo-'+u.id); if (!el) return;
   if (taslak.adetli){
-    const s = secim(u); if (!(num(s.adet) > 0)){ el.innerHTML = ''; return; }
+    const s = secim(u); if (!(numBin(s.adet) > 0)){ el.innerHTML = ''; return; }
     const h = adetHesap(formdanTeklif()), a = h.sat.find(x => x.ad === u.ad); if (!a){ el.innerHTML = ''; return; }
     el.innerHTML = `<span>${esc(sayi.format(+a.paket.toFixed(2)))} paket = <strong>${esc(sayi.format(a.adet))} adet</strong> · ${esc(sayi.format(Math.round(a.kg)))} kg</span>`
       + (h.tip === 'yok' ? `<span>KDV dahil adet ${esc(TL(a.F))}</span>`
@@ -613,12 +625,12 @@ function satirOzet(u){
       + `<span>Tutar <strong>${esc(TL(a.tutar))}</strong></span>`;
     return;
   }
-  const h = satirHesap({ fiyat: secim(u).fiyat, agirlik: u.agirlik }, { kdv: $('tKdv').value, ton: $('tTon').value });
+  const h = satirHesap({ fiyat: numFiyat(secim(u).fiyat, u.fiyat), agirlik: u.agirlik }, { kdv: $('tKdv').value, ton: numTon($('tTon').value) });
   el.innerHTML = taslak.nakliyeli
     ? `<span>KDV dahil fabrika ${esc(TL(h.F))}</span><span>Nakliye ${esc(TL(h.G))}</span><span>KDV ve nakliye dahil <strong>${esc(TL(h.I))}</strong></span>`
     : `<span>KDV dahil fabrika teslim <strong>${esc(TL(h.F))}</strong></span>`;
 }
-function sayac(){ const l = siraliUrunler(); $('secSay').textContent = '(' + l.filter(u => taslak.adetli ? num(secim(u).adet) > 0 : secim(u).on).length + '/' + l.length + ')'; }
+function sayac(){ const l = siraliUrunler(); $('secSay').textContent = '(' + l.filter(u => taslak.adetli ? numBin(secim(u).adet) > 0 : secim(u).on).length + '/' + l.length + ')'; }
 function adetOzetCiz(){
   if (!taslak || !taslak.adetli) return;
   const t = formdanTeklif();
@@ -652,7 +664,7 @@ $('urunSec').addEventListener('input', e => {
   const u = S.urunler.find(x => x.id === box.dataset.id); if (!u) return;
   const s = secim(u); taslak.dokunuldu = true;
   if (e.target.type === 'checkbox'){ s.on = e.target.checked; box.classList.toggle('off', !s.on); sayac(); }
-  else if (e.target.dataset.k === 'adet'){ s.adet = e.target.value; box.classList.toggle('bos', !(num(s.adet) > 0)); sayac(); }
+  else if (e.target.dataset.k === 'adet'){ s.adet = e.target.value; box.classList.toggle('bos', !(numBin(s.adet) > 0)); sayac(); }
   else s.fiyat = e.target.value;
   satirOzet(u); adetOzetCiz(); taslakSakla();
 });
@@ -663,6 +675,8 @@ $('turFab').onclick = () => { taslak.dokunuldu = true; turAyarla('fab'); };
 $('turAdet').onclick = () => { taslak.dokunuldu = true; turAyarla('adet'); };
 $('turSip').onclick = () => { taslak.dokunuldu = true; turAyarla('siparis'); };
 ['tTon','tKdv','tNakFiyat','tTirKg'].forEach(i => $(i).addEventListener('input', () => { taslak.dokunuldu = true; ozetYenile(); taslakSakla(); }));
+$('tTon').addEventListener('change', () => { const n = numTon($('tTon').value); if (n){ $('tTon').value = sayi.format(n); ozetYenile(); taslakSakla(); } });
+$('tNakFiyat').addEventListener('change', () => { const kg = $('tNakTip').value === 'kg', n = (kg ? numKg : numBin)($('tNakFiyat').value); if (n){ $('tNakFiyat').value = kg ? n3.format(n) : sayi.format(n); ozetYenile(); taslakSakla(); } });
 $('tNakTip').addEventListener('change', () => { taslak.dokunuldu = true; nakFiyatVarsayilan(); turAyarla(taslak.tur === 'siparis' ? 'siparis' : 'adet'); });
 $('tFark').addEventListener('change', () => { taslak.dokunuldu = true; taslak.fark = $('tFark').checked; ozetYenile(); taslakSakla(); });
 $('tYuvarla').addEventListener('change', () => { taslak.dokunuldu = true; taslak.yuvarla = $('tYuvarla').checked; ozetYenile(); taslakSakla(); });
@@ -727,7 +741,7 @@ function cizTeklifler(){
 $('ara').addEventListener('input', cizTeklifler);
 function forma(t, kopya){
   const sec = {};
-  S.urunler.forEach(u => { const k = (t.kalemler||[]).find(k => k.ad === u.ad); sec[u.id] = { on: !!k, fiyat: sayi.format(k ? num(k.fiyat) : num(u.fiyat)), adet: k && k.adet ? sayi.format(k.adet) : '' }; });
+  S.urunler.forEach(u => { const k = (t.kalemler||[]).find(k => k.ad === u.ad); sec[u.id] = { on: !!k, fiyat: fiyatYaz(k ? k.fiyat : u.fiyat), adet: k && k.adet ? sayi.format(k.adet) : '' }; });
   taslak = { id: kopya ? null : t.id, no: kopya ? '' : t.no, tur: turBul(t), nakliyeli: t.nakliyeli !== false, adetli: !!t.adetli, yuvarla: t.yuvarla !== false, fark: t.fark !== false, sec, dokunuldu: false };
   $('mKime').value = t.kime || ''; $('mIlgili').value = t.ilgili || ''; $('mTel').value = t.tel || ''; $('mSevk').value = t.sevk || '';
   $('mAdres').value = t.aAdres || ''; $('mVd').value = t.aVd || ''; $('mVn').value = t.aVn || '';
@@ -765,7 +779,7 @@ $('uKaydet').onclick = () => {
   const ad = $('uAd').value.trim(); if (!ad){ $('uMsg').textContent = 'Ürün cinsini yaz.'; return; }
   const id = duzenUrunId || uid();
   const sira = $('uSira').value.trim() ? num($('uSira').value) : (S.urunler.reduce((a,u) => Math.max(a, num(u.sira)), 0) + 1);
-  const u = { id, ad, olcu: $('uOlcu').value.trim(), agirlik: num($('uAgirlik').value), paket: num($('uPaket').value), fiyat: num($('uFiyat').value), sira, link: linkNorm($('uLink').value) };
+  const u = { id, ad, olcu: $('uOlcu').value.trim(), agirlik: num($('uAgirlik').value), paket: numBin($('uPaket').value), fiyat: numFiyat($('uFiyat').value, S.urunler.find(x => x.id === id)?.fiyat), sira, link: linkNorm($('uLink').value) };
   S.urunler = S.urunler.filter(x => x.id !== id).concat(u);
   if (taslak?.sec[id]) delete taslak.sec[id];
   $('uMsg').textContent = depoYaz() ? 'Kaydedildi: ' + ad : '';
@@ -820,7 +834,7 @@ $('fOnekKaydet').onclick = () => {
 $('fKaydet').onclick = () => {
   if (!document.body.classList.contains('yonetici')) return;
   S.firma = { adres: $('fAdres').value.trim(), grup: $('fGrup').value.trim(),
-    onek: (S.firma || {}).onek || '', kdv: $('fKdv').value, ton: num($('fTon').value), tirFiyat: num($('fTirFiyat').value), tirKg: num($('fTirKg').value) || 27500, odeme: $('fOdeme').value, nakNot: $('fNakNot').value.trim(),
+    onek: (S.firma || {}).onek || '', kdv: $('fKdv').value, ton: numTon($('fTon').value), tirFiyat: numBin($('fTirFiyat').value), tirKg: numBin($('fTirKg').value) || 27500, odeme: $('fOdeme').value, nakNot: $('fNakNot').value.trim(),
     site: linkNorm($('fSite').value), unvan: $('fUnvan').value.trim(), vd: $('fVd').value.trim(), vn: $('fVn').value.trim(), banka: $('fBanka').value.trim(), gecerlilik: num($('fGecerlilik').value) || 7 };
   $('fMsg').textContent = depoYaz() ? 'Kaydedildi.' : '';
   firmaDegisti();
